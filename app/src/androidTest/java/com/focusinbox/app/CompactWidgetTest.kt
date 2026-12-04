@@ -1,0 +1,178 @@
+package com.focusinbox.app
+
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.SystemClock
+import android.view.View
+import android.widget.*
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class CompactWidgetTest {
+    private val ins get()=InstrumentationRegistry.getInstrumentation()
+    private val c get()=ins.targetContext
+    private fun dp(value: Int)=(value*c.resources.displayMetrics.density).toInt()
+    private fun waitFor(message: String,condition: ()->Boolean) {
+        val deadline=SystemClock.uptimeMillis()+5000
+        while(SystemClock.uptimeMillis()<deadline) {
+            if(condition()) return
+            SystemClock.sleep(40)
+        }
+        assertTrue(message,condition())
+    }
+    private fun measure(view: View,width: Int,height: Int) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(dp(width),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(dp(height),View.MeasureSpec.EXACTLY))
+        view.layout(0,0,dp(width),dp(height))
+    }
+    @Test fun compactTextFitsTwoCellsInBothLanguagesAndNeverTicksBelowZero() {
+        val settings=Settings(c); val language=settings.language
+        val activity=ins.startActivitySync(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
+        val now=System.currentTimeMillis()
+        val base=WidgetState("RUNNING",7,now+35*60_000L,10_800_000L,180,true,1,false,true)
+        try {
+            for(lang in UiLanguage.entries) {
+                ins.runOnMainSync { LocaleHelper.change(activity,lang) }
+                ins.waitForIdleSync()
+                for(width in listOf(130,164,200)) for(height in listOf(48,64)) for(state in listOf(
+                    base,base.copy(end=now-60*60_000),base.copy(timerState="PAUSED"),base.copy(timerState="IDLE"),
+                    base.copy(busy=true),base.copy(lastState="FAILED"),base.copy(ready=false),base.copy(timerState="IDLE",ready=false))) {
+                    ins.runOnMainSync {
+                        val remote=FocusWidgets.renderCompact(c,126,state,now)
+                        val view=remote.apply(activity,FrameLayout(activity))
+                        activity.setContentView(view); measure(view,width,height)
+                        val button=view.findViewById<Button>(R.id.widget_primary)
+                        assertTrue(button.width>=dp(48)); assertTrue(button.height>=dp(48))
+                        val expected=when {
+                            state.timerState=="RUNNING" -> R.string.compact_end
+                            !state.ready -> R.string.compact_setup
+                            state.timerState=="PAUSED" -> R.string.quick_resume
+                            else -> R.string.widget_start
+                        }
+                        assertEquals(activity.getString(expected),button.text.toString())
+                        for(id in listOf(R.id.widget_time_static,R.id.widget_status,R.id.widget_primary)) {
+                            val label=view.findViewById<TextView>(id)
+                            assertTrue("$lang $width x $height '${label.text}' width",label.paint.measureText(label.text.toString())<=label.width-label.compoundPaddingLeft-label.compoundPaddingRight+0.5f)
+                            assertTrue("${label.text} height",label.lineHeight<=label.height)
+                            assertEquals(1,label.lineCount)
+                        }
+                        val time=view.findViewById<TextView>(R.id.widget_time_static)
+                        assertFalse(time.text.startsWith("-"))
+                        if(state.timerState=="RUNNING" && state.end<=now) assertEquals(activity.getString(R.string.widget_check_due),time.text)
+                        assertEquals(View.GONE,view.findViewById<View>(R.id.widget_timer).visibility)
+                        // Reapplying to an old host must not leave an active chronometer behind.
+                        remote.reapply(activity,view)
+                        assertEquals(View.GONE,view.findViewById<View>(R.id.widget_timer).visibility)
+                    }
+                }
+            }
+        } finally { ins.runOnMainSync { LocaleHelper.change(activity,language); activity.finish() } }
+    }
+    @Test fun compactHostStartsResumesAndEndsWithAnalysisWithoutOpeningApp() {
+        val settings=Settings(c); val saved=settings.snapshot(); val minutes=settings.minutes; val mode=settings.focusMode
+        TimerEngine.rest(c); Store(c).use { it.clear() }
+        settings.saveBasic(Provider.DEEPSEEK,"compact-test-only","https://open.feishu.cn/open-apis/bot/v2/hook/compact-test-only",true,DeliveryTarget.FEISHU)
+        settings.minutes=35; settings.focusMode=FocusMode.LOOP
+        val activity=ins.startActivitySync(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
+        val host=AppWidgetHost(c,2640); val manager=AppWidgetManager.getInstance(c)
+        val ids=mutableListOf<Int>(); val views=mutableListOf<AppWidgetHostView>()
+        val marker=LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL }
+        fun click() { ins.runOnMainSync { assertTrue(views[0].findViewById<Button>(R.id.widget_primary).performClick()) } }
+        fun waitLabel(resource: Int) {
+            waitFor("Compact host must receive live button binding") {
+                var matches=false
+                ins.runOnMainSync {
+                    val button=views[0].findViewById<Button>(R.id.widget_primary)
+                    matches=button?.text==LocaleHelper.wrap(c).getString(resource) && button.hasOnClickListeners()
+                }
+                matches
+            }
+        }
+        try {
+            ins.uiAutomation.adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET")
+            for(type in listOf(FocusCompactWidget::class.java,FocusWideWidget::class.java)) {
+                val info=manager.installedProviders.first { it.provider==ComponentName(c,type) }
+                if(type==FocusCompactWidget::class.java) { assertEquals(2,info.targetCellWidth); assertEquals(1,info.targetCellHeight) }
+                val id=host.allocateAppWidgetId(); ids.add(id)
+                assertTrue(manager.bindAppWidgetIdIfAllowed(id,info.provider))
+                ins.runOnMainSync {
+                    val view=host.createView(activity,id,info); views.add(view)
+                    marker.addView(view,LinearLayout.LayoutParams(dp(if(type==FocusCompactWidget::class.java) 180 else 300),dp(80)))
+                }
+            }
+            ins.runOnMainSync { activity.setContentView(marker); host.startListening() }
+            FocusWidgets.updateAll(c); waitLabel(R.string.widget_start); click()
+            waitFor("Start runs on the host") { Store(c).use { it.timer().state=="RUNNING" } }
+            val first=Store(c).use { it.timer() }
+            assertEquals(35*60_000L,first.interval); assertEquals(FocusMode.LOOP,first.mode)
+            waitLabel(R.string.compact_end)
+            TimerEngine.pause(c); waitLabel(R.string.quick_resume); click()
+            waitFor("Resume continues the same round") { Store(c).use { it.timer().state=="RUNNING" && it.timer().roundId==first.roundId } }
+            waitLabel(R.string.compact_end)
+            val resumed=Store(c).use { it.timer() }
+            Store(c).use { assertTrue(it.collect(Notice(key="compact-noise",pkg="android",app="Android",title="2台设备",body="正在共享WLAN网络",at=System.currentTimeMillis(),kind="unknown"))) }
+            click()
+            waitFor("End analyzes collected noise locally and stops the loop") {
+                Store(c).use { it.timer().state=="IDLE" && it.batches().any { b -> b.state=="EMPTY" } }
+            }
+            waitLabel(R.string.widget_start)
+            waitFor("Other widgets receive the stopped state") {
+                var stopped=false
+                ins.runOnMainSync { stopped=views[1].findViewById<Button>(R.id.widget_primary)?.text==LocaleHelper.wrap(c).getString(R.string.widget_start) }
+                stopped
+            }
+            click(); waitFor("Start next round") { Store(c).use { it.timer().state=="RUNNING" } }
+            val next=Store(c).use { it.timer() }
+            FocusWidgets.perform(c,WidgetAction.END,resumed.token)
+            assertEquals(next,Store(c).use { it.timer() })
+            ins.waitForIdleSync(); assertTrue(marker.isAttachedToWindow); assertFalse(activity.isFinishing)
+        } finally {
+            host.stopListening(); ids.forEach { host.deleteAppWidgetId(it) }; host.deleteHost()
+            ins.uiAutomation.dropShellPermissionIdentity(); TimerEngine.rest(c)
+            settings.saveBasic(saved.ai.provider,saved.ai.key,saved.webhook,saved.enabled,saved.target)
+            settings.minutes=minutes; settings.focusMode=mode
+            ins.runOnMainSync { activity.finish() }
+        }
+    }
+    @Test fun captureActualCompactRemoteViewsInLightAndDark() {
+        val settings=Settings(c); val language=settings.language; val appearance=settings.appearance
+        val activity=ins.startActivitySync(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
+        try {
+            ins.runOnMainSync { LocaleHelper.change(activity,UiLanguage.CHINESE) }
+            val now=java.util.Calendar.getInstance().apply { set(2026,11,4,11,0,0); set(java.util.Calendar.MILLISECOND,0) }.timeInMillis
+            for(mode in listOf(AppearanceMode.LIGHT,AppearanceMode.DARK)) {
+                settings.appearance=mode
+                ins.runOnMainSync {
+                    val dark=mode==AppearanceMode.DARK
+                    val column=LinearLayout(activity).apply {
+                        orientation=LinearLayout.VERTICAL; setPadding(dp(24),dp(24),dp(24),dp(24))
+                        setBackgroundColor(Color.parseColor(if(dark) "#0b0b0a" else "#f5f5f3"))
+                    }
+                    column.addView(TextView(activity).apply { text="息间 · 2×1 紧凑专注"; textSize=20f; setTextColor(Color.parseColor(if(dark) "#e8e7e3" else "#262c28")) })
+                    val idle=WidgetState("IDLE",7,0,0,35,true,0,false,true)
+                    val rows=listOf("未开始" to idle,"专注中 · 显示本轮检查时刻" to idle.copy(timerState="RUNNING",end=now+35*60_000L),"已暂停" to idle.copy(timerState="PAUSED",remaining=20*60_000L))
+                    for((label,state) in rows) {
+                        column.addView(TextView(activity).apply { text=label; textSize=12f; setTextColor(Color.parseColor(if(dark) "#b5b9b3" else "#666d65")); setPadding(0,dp(20),0,dp(6)) })
+                        val view=FocusWidgets.renderCompact(c,126,state,now).apply(activity,column)
+                        column.addView(view,LinearLayout.LayoutParams(dp(164),dp(64)))
+                    }
+                    measure(column,248,430)
+                    val bitmap=Bitmap.createBitmap(column.width,column.height,Bitmap.Config.ARGB_8888)
+                    column.draw(Canvas(bitmap))
+                    File(c.getExternalFilesDir(null),"compact-${mode.name.lowercase()}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+                    bitmap.recycle()
+                }
+            }
+        } finally { settings.appearance=appearance; ins.runOnMainSync { LocaleHelper.change(activity,language); activity.finish() } }
+    }
+}

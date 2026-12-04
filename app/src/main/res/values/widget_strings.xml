@@ -7,7 +7,7 @@
     <string name="widget_preview_time">35:00</string>
     <string name="widget_preview_mode">单次</string>
     <string name="widget_preview_status">准备专注</string>
-    <string name="widget_preview_primary">开始专注</string>
+    <string name="widget_preview_primary">开始</string>
     <string name="widget_preview_secondary">结束并分析</string>
     <string name="widget_time_description">专注时间</string>
     <string name="widget_check_at">%1$s 检查</string>

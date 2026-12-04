@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="164dp" android:height="64dp" android:viewportWidth="164" android:viewportHeight="64">
+    <!-- Clock and action schematic for launchers before Android 12. -->
+    <path android:fillColor="@color/sb_surface" android:pathData="M24,0 H140 Q164,0 164,24 V40 Q164,64 140,64 H24 Q0,64 0,40 V24 Q0,0 24,0 Z" />
+    <path android:strokeColor="@color/sb_text" android:strokeWidth="2.5" android:fillColor="@android:color/transparent" android:pathData="M45,16 A16,16 0,1 1,45,48 A16,16 0,1 1,45,16 M45,22 V32 L53,36" />
+    <path android:fillColor="@color/sb_accent" android:pathData="M124,8 H140 Q156,8 156,24 V40 Q156,56 140,56 H124 Q108,56 108,40 V24 Q108,8 124,8 Z" />
+    <path android:fillColor="@color/sb_on_accent" android:pathData="M128,24 L140,32 L128,40 Z" />
+</vector>

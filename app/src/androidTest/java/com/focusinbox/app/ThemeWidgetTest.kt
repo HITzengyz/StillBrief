@@ -41,11 +41,12 @@ class ThemeWidgetTest {
         try {
             for(mode in AppearanceMode.entries) {
                 settings.appearance=mode
-                for(producerNight in listOf(false,true)) for(shape in listOf("wide","square","quick")) {
+                for(producerNight in listOf(false,true)) for(shape in listOf("wide","square","quick","compact")) {
                     // Reuse one payload in both hosts: SYSTEM must not freeze its producer's colors.
                     val producer=host(producerNight)
                     val remote=when(shape) {
                         "quick" -> FocusWidgets.renderQuick(producer,123,running,now,0)
+                        "compact" -> FocusWidgets.renderCompact(producer,123,running,now,0)
                         else -> FocusWidgets.render(producer,123,shape=="wide",running,now,0)
                     }
                     for(hostNight in listOf(false,true)) instrumentation.runOnMainSync {
@@ -67,6 +68,8 @@ class ThemeWidgetTest {
                                 text(view,id,accent)
                                 background(view,id,color(R.color.sb_light_control,R.color.sb_dark_control))
                             }
+                        } else if(shape=="compact") {
+                            text(view,R.id.widget_status,color(R.color.sb_light_secondary,R.color.sb_dark_secondary))
                         } else {
                             text(view,R.id.widget_mode,accent)
                             text(view,R.id.widget_status,color(R.color.sb_light_secondary,R.color.sb_dark_secondary))
@@ -83,10 +86,11 @@ class ThemeWidgetTest {
         val settings=Settings(context); val saved=settings.appearance
         val idle=WidgetState("IDLE",0,0,0,35,false,0,false,true)
         try {
-            for(shape in listOf("wide","square","quick")) {
+            for(shape in listOf("wide","square","quick","compact")) {
                 val ids=AppearanceMode.entries.map { mode ->
                     settings.appearance=mode
-                    if(shape=="quick") FocusWidgets.renderQuick(context,123,idle).layoutId
+                    if(shape=="compact") FocusWidgets.renderCompact(context,123,idle).layoutId
+                    else if(shape=="quick") FocusWidgets.renderQuick(context,123,idle).layoutId
                     else FocusWidgets.render(context,123,shape=="wide",idle).layoutId
                 }
                 assertEquals("Each appearance needs a fresh layout for $shape",3,ids.toSet().size)

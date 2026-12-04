@@ -84,7 +84,8 @@ object FocusWidgets {
         val wide=manager.getAppWidgetIds(ComponentName(context,FocusWideWidget::class.java))
         val square=manager.getAppWidgetIds(ComponentName(context,FocusSquareWidget::class.java))
         val quick=manager.getAppWidgetIds(ComponentName(context,FocusQuickWidget::class.java))
-        if(wide.isEmpty() && square.isEmpty() && quick.isEmpty()) return@synchronized
+        val compact=manager.getAppWidgetIds(ComponentName(context,FocusCompactWidget::class.java))
+        if(wide.isEmpty() && square.isEmpty() && quick.isEmpty() && compact.isEmpty()) return@synchronized
         var state=snapshot(context)
         if(state.timerState=="RUNNING" && state.end<=System.currentTimeMillis()) {
             // Reconcile before publishing; restore must not recursively enter this renderer.
@@ -94,6 +95,7 @@ object FocusWidgets {
         for(id in wide) manager.updateAppWidget(id,render(context,id,true,state))
         for(id in square) manager.updateAppWidget(id,render(context,id,false,state))
         for(id in quick) manager.updateAppWidget(id,renderQuick(context,id,state))
+        for(id in compact) manager.updateAppWidget(id,renderCompact(context,id,state))
     }
     /** Fixed variants survive launcher configuration; SYSTEM resources remain owned by the host. */
     private fun layout(context: Context,wide: Boolean?=null): Int = when(Appearance.mode(context)) {
@@ -136,14 +138,47 @@ object FocusWidgets {
         views.setOnClickPendingIntent(R.id.widget_secondary,command(context,id,WidgetAction.END,state.token))
         return views
     }
-    private fun bindTime(context: Context,views: RemoteViews,state: WidgetState,now: Long,elapsed: Long) {
+    fun renderCompact(context: Context,id: Int,state: WidgetState,now: Long=System.currentTimeMillis(),elapsed: Long=SystemClock.elapsedRealtime()): RemoteViews {
+        val c=LocaleHelper.wrap(context)
+        val layout=when(Appearance.mode(context)) {
+            AppearanceMode.SYSTEM -> R.layout.widget_compact
+            AppearanceMode.LIGHT -> R.layout.widget_compact_light
+            AppearanceMode.DARK -> R.layout.widget_compact_dark
+        }
+        val views=RemoteViews(context.packageName,layout)
+        bindTime(context,views,state,now,elapsed,compact=true)
+        // One full-size button fits two cells. Ending remains available even if setup changed.
+        val action=if(state.timerState=="RUNNING") WidgetAction.END else state.primary
+        val label=when(action) {
+            WidgetAction.START -> R.string.widget_start
+            WidgetAction.RESUME -> R.string.quick_resume
+            WidgetAction.END -> R.string.compact_end
+            else -> R.string.compact_setup
+        }
+        views.setTextViewText(R.id.widget_primary,c.getString(label))
+        views.setContentDescription(R.id.widget_primary,c.getString(if(action==WidgetAction.END) R.string.widget_end else label))
+        views.setOnClickPendingIntent(R.id.widget_primary,if(action==WidgetAction.SETUP) open(context,2) else command(context,id,action,state.token))
+        val failed=state.lastState in setOf("FAILED","SEND_FAILED","UNCERTAIN")
+        val status=when {
+            !state.ready -> R.string.compact_setup
+            state.busy -> R.string.widget_analyzing
+            failed -> R.string.compact_failed
+            state.timerState=="PAUSED" -> R.string.widget_paused
+            state.timerState=="RUNNING" -> if(state.loop) R.string.compact_loop_check else R.string.compact_check
+            else -> if(state.loop) R.string.widget_loop else R.string.widget_single
+        }
+        views.setTextViewText(R.id.widget_status,c.getString(status))
+        views.setOnClickPendingIntent(R.id.widget_status,open(context,if(!state.ready) 2 else if(failed) 1 else 0))
+        return views
+    }
+    private fun bindTime(context: Context,views: RemoteViews,state: WidgetState,now: Long,elapsed: Long,compact: Boolean=false) {
         val c=LocaleHelper.wrap(context)
         val left=state.remainingAt(now)
         val running=state.timerState=="RUNNING"
         val checkTime=if(running && state.end>now)
             SimpleDateFormat("HH:mm",c.resources.configuration.locales[0]).format(Date(state.end)) else null
         val text=when {
-            checkTime!=null -> c.getString(R.string.widget_check_at,checkTime)
+            checkTime!=null -> if(compact) checkTime else c.getString(R.string.widget_check_at,checkTime)
             running -> c.getString(R.string.widget_check_due)
             else -> WidgetState.time(left)
         }
@@ -193,6 +228,7 @@ open class FocusWidgetProvider : AppWidgetProvider() {
 class FocusWideWidget : FocusWidgetProvider()
 class FocusSquareWidget : FocusWidgetProvider()
 class FocusQuickWidget : FocusWidgetProvider()
+class FocusCompactWidget : FocusWidgetProvider()
 
 class WidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context,intent: Intent) {

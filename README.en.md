@@ -132,7 +132,14 @@ Flip your phone face down. If nothing pops up, you're good to keep going.
 
 ## Control focus from your home screen
 
-Long-press an empty area of your home screen, find **StillBrief** in the widget picker, and add **2×1 Quick focus**, the **4×1 bar**, or the **2×2 tile**.
+Long-press an empty area of your home screen, find **StillBrief** in the widget picker, and add **2×1 Compact focus**, **2×1 Quick focus**, the **4×1 bar**, or the **2×2 tile**.
+
+**2×1 Compact focus** keeps just the time and one button. **Start** uses your saved duration and mode. While running, **End** stops the round and loop, then analyzes pending messages. When paused, the button becomes **Resume**. Tap the time to adjust the duration in the app.
+
+<p>
+  <img src="docs/images/widget-compact-light.png" width="220" alt="2×1 Compact focus in light and dark">
+  <img src="docs/images/widget-compact-dark.png" width="220" alt="2×1 Compact focus in light and dark">
+</p>
 
 **2×1 Quick focus** starts a session with one tap on **25, 35, or 45** minutes. Once running, tap **Pause**, then **Resume** when ready. It follows the Single or Loop mode selected in the app. Every loop uses the chosen preset without changing your saved default duration.
 
@@ -142,9 +149,9 @@ Buttons work directly, without a confirmation dialog or opening the app:
 
 - **Analyze** reviews pending messages from this round while the timer and loop keep going.
 - **End & analyze** ends this round, analyzes the remaining messages, and stops the loop.
-- When idle, tap **Start focus**; when paused, tap **Resume**. Tap the time to open Focus and change the duration or mode.
+- When idle, tap **Start**; when paused, tap **Resume**. Tap the time to open Focus and change the duration or mode.
 
-Analyze is disabled when there is nothing pending or an analysis is already running. All three widgets control the same focus session; analysis controls are on the 4×1 bar and 2×2 tile.
+Analyze is disabled when there is nothing pending or an analysis is already running. All widgets control the same focus session; analysis controls are on the 4×1 bar and 2×2 tile.
 
 <p><img src="docs/images/widgets.png" width="360" alt="Actual 4×1 and 2×2 Android widget controls with demonstration data"></p>
 
@@ -153,7 +160,7 @@ Analyze is disabled when there is nothing pending or an analysis is already runn
 ## Tweaking it to your taste
 
 **Light, dark, or automatic**
-Choose **Light**, **Dark**, or **System default** under **Settings → Appearance**. The default follows your phone, including its scheduled dark theme. All three home-screen widgets use this setting too. Switching appearance keeps your timer and unsaved settings intact.
+Choose **Light**, **Dark**, or **System default** under **Settings → Appearance**. The default follows your phone, including its scheduled dark theme. All home-screen widgets use this setting too. Switching appearance keeps your timer and unsaved settings intact.
 
 **Muting noisy apps and status updates**
 

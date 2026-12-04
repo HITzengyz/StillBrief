@@ -1,0 +1,9 @@
+<resources>
+    <string name="compact_widget_name">StillBrief · Compact focus</string>
+    <string name="compact_widget_description">A 2×1 time panel. Start, resume, or end and analyze with one tap.</string>
+    <string name="compact_end">End</string>
+    <string name="compact_setup">Setup</string>
+    <string name="compact_check">Check at</string>
+    <string name="compact_loop_check">Loop check</string>
+    <string name="compact_failed">Check failed</string>
+</resources>

@@ -10,7 +10,7 @@
     <string name="widget_delivered">Summary sent</string>
     <string name="widget_quiet">Nothing to flag</string>
     <string name="widget_setup_hint">Complete setup</string>
-    <string name="widget_start">Start focus</string>
+    <string name="widget_start">Start</string>
     <string name="widget_resume">Resume</string>
     <string name="widget_analyze">Analyze</string>
     <string name="widget_end">End &amp; analyze</string>
