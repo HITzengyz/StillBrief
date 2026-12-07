@@ -12,18 +12,18 @@ import android.os.PowerManager
 import android.widget.RemoteViews
 
 /** Updates only the digits. A delayed callback always reads the remaining wall-clock time. */
-internal object CompactCountdown {
+internal object WidgetCountdown {
     private val handler = Handler(Looper.getMainLooper())
     private var active: Display? = null
 
     // Called under TimerEngine's lock after full widget updates.
-    fun bind(context: Context, ids: IntArray, deadline: Long, layout: Int) {
+    fun bind(context: Context, groups: Map<Int, List<Int>>, deadline: Long) {
         val previous = active
-        if (previous != null && previous.deadline == deadline && previous.layout == layout && previous.ids.contentEquals(ids)) return
+        if (previous != null && previous.deadline == deadline && previous.groups == groups) return
         unbind()
-        if (ids.isEmpty() || deadline == 0L) return
+        if (groups.isEmpty() || deadline == 0L) return
 
-        val display = Display(context.applicationContext as Application, ids, deadline, layout)
+        val display = Display(context.applicationContext as Application, groups, deadline)
         active = display
         display.start()
     }
@@ -33,7 +33,7 @@ internal object CompactCountdown {
         active = null
     }
 
-    private class Display(val app: Application, val ids: IntArray, val deadline: Long, val layout: Int) : Runnable {
+    private class Display(val app: Application, val groups: Map<Int, List<Int>>, val deadline: Long) : Runnable {
         private val power = app.getSystemService(PowerManager::class.java)
         private val wake = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -62,9 +62,13 @@ internal object CompactCountdown {
                         FocusWidgets.updateAll(app)
                         return@synchronized
                     }
-                    val digits = RemoteViews(app.packageName, layout)
-                    digits.setTextViewText(R.id.widget_time_static, WidgetState.time(left))
-                    AppWidgetManager.getInstance(app).partiallyUpdateAppWidget(ids, digits)
+                    val text = WidgetState.time(left)
+                    val manager = AppWidgetManager.getInstance(app)
+                    for ((layout, ids) in groups) {
+                        val digits = RemoteViews(app.packageName, layout)
+                        digits.setTextViewText(R.id.widget_time_static, text)
+                        manager.partiallyUpdateAppWidget(ids.toIntArray(), digits)
+                    }
                     handler.postDelayed(this, (left - 1) % 1000 + 1)
                 }
             }

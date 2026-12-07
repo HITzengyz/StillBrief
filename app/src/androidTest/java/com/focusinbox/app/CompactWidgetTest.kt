@@ -87,7 +87,17 @@ class CompactWidgetTest {
         val host=AppWidgetHost(c,2640); val manager=AppWidgetManager.getInstance(c)
         val ids=mutableListOf<Int>(); val views=mutableListOf<AppWidgetHostView>()
         val marker=LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL }
-        fun click() { ins.runOnMainSync { assertTrue(views[0].findViewById<Button>(R.id.widget_primary).performClick()) } }
+        fun click(resource: Int) {
+            waitFor("Click the bound ${c.getString(resource)} button") {
+                var sent = false
+                ins.runOnMainSync {
+                    val button = views[0].findViewById<Button>(R.id.widget_primary)
+                    if (button?.text == LocaleHelper.wrap(c).getString(resource) && button.hasOnClickListeners())
+                        sent = button.performClick()
+                }
+                sent
+            }
+        }
         fun waitLabel(resource: Int) {
             waitFor("Compact host must receive live button binding") {
                 var matches=false
@@ -100,7 +110,7 @@ class CompactWidgetTest {
         }
         try {
             ins.uiAutomation.adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET")
-            for(type in listOf(FocusCompactWidget::class.java,FocusWideWidget::class.java)) {
+            for(type in listOf(FocusCompactWidget::class.java,FocusWideWidget::class.java,FocusSquareWidget::class.java)) {
                 val info=manager.installedProviders.first { it.provider==ComponentName(c,type) }
                 if(type==FocusCompactWidget::class.java) { assertEquals(2,info.targetCellWidth); assertEquals(1,info.targetCellHeight) }
                 val id=host.allocateAppWidgetId(); ids.add(id)
@@ -111,23 +121,37 @@ class CompactWidgetTest {
                 }
             }
             ins.runOnMainSync { activity.setContentView(marker); host.startListening() }
-            FocusWidgets.updateAll(c); waitLabel(R.string.widget_start); click()
+            FocusWidgets.updateAll(c); click(R.string.widget_start)
             waitFor("Start runs on the host") { Store(c).use { it.timer().state=="RUNNING" } }
             val first=Store(c).use { it.timer() }
             assertEquals(35*60_000L,first.interval); assertEquals(FocusMode.LOOP,first.mode)
             waitLabel(R.string.compact_end)
-            fun compactTime(): String {
-                var text=""
-                ins.runOnMainSync { text=views[0].findViewById<TextView>(R.id.widget_time_static).text.toString() }
-                return text
+            fun displayedTimes(): List<String?> {
+                var digits = emptyList<String?>()
+                ins.runOnMainSync { digits = views.map { it.findViewById<TextView>(R.id.widget_time_static)?.text?.toString() } }
+                return digits
             }
-            waitFor("Launcher must count down without another action") { compactTime() in setOf("34:59","34:58","34:57") }
-            TimerEngine.pause(c); waitLabel(R.string.quick_resume); click()
+            waitFor("All three widgets must count down without another action") {
+                val digits = displayedTimes()
+                digits.distinct().size == 1 && digits.first() in setOf("34:59","34:58","34:57")
+            }
+            TimerEngine.pause(c)
+            waitLabel(R.string.quick_resume)
+            val pausedDigits = WidgetState.time(Store(c).use { it.timer().remaining })
+            waitFor("Paused widgets show the same remainder") { displayedTimes().all { it == pausedDigits } }
+            SystemClock.sleep(1200)
+            assertTrue(displayedTimes().all { it == pausedDigits })
+            click(R.string.quick_resume)
             waitFor("Resume continues the same round") { Store(c).use { it.timer().state=="RUNNING" && it.timer().roundId==first.roundId } }
             waitLabel(R.string.compact_end)
             val resumed=Store(c).use { it.timer() }
+            waitFor("All three widgets resume from the saved remainder") {
+                val digits = displayedTimes()
+                val expected = WidgetState.time(resumed.end - System.currentTimeMillis())
+                expected != pausedDigits && digits.all { it == expected }
+            }
             Store(c).use { assertTrue(it.collect(Notice(key="compact-noise",pkg="android",app="Android",title="2台设备",body="正在共享WLAN网络",at=System.currentTimeMillis(),kind="unknown"))) }
-            click()
+            click(R.string.compact_end)
             waitFor("End analyzes collected noise locally and stops the loop") {
                 Store(c).use { it.timer().state=="IDLE" && it.batches().any { b -> b.state=="EMPTY" } }
             }
@@ -137,7 +161,7 @@ class CompactWidgetTest {
                 ins.runOnMainSync { stopped=views[1].findViewById<Button>(R.id.widget_primary)?.text==LocaleHelper.wrap(c).getString(R.string.widget_start) }
                 stopped
             }
-            click(); waitFor("Start next round") { Store(c).use { it.timer().state=="RUNNING" } }
+            click(R.string.widget_start); waitFor("Start next round") { Store(c).use { it.timer().state=="RUNNING" } }
             val next=Store(c).use { it.timer() }
             FocusWidgets.perform(c,WidgetAction.END,resumed.token)
             assertEquals(next,Store(c).use { it.timer() })

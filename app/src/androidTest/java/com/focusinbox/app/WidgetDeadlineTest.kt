@@ -37,7 +37,7 @@ class WidgetDeadlineTest {
         assertTrue(message,test())
     }
 
-    @Test fun allSizesKeepTheCheckTimeAfterDeadlineWithoutAnyAppRefresh() {
+    @Test fun staleWidgetTextNeverRunsBelowZero() {
         val a=activity()
         val now=System.currentTimeMillis()
         val state=WidgetState("RUNNING",7,now+800,0,35,true,1,false,true,"FAILED")
@@ -55,8 +55,8 @@ class WidgetDeadlineTest {
             // Deliberately pass the deadline without a producer update, as when the app is suspended.
             SystemClock.sleep(2400)
             ins.runOnMainSync {
-                displayed.forEach { view ->
-                    assertEquals(expected(state.end),view.findViewById<TextView>(R.id.widget_time_static).text.toString())
+                displayed.forEachIndexed { index, view ->
+                    assertEquals(if(index==2) expected(state.end) else "00:01",view.findViewById<TextView>(R.id.widget_time_static).text.toString())
                     assertEquals(View.VISIBLE,view.findViewById<View>(R.id.widget_time_static).visibility)
                     assertEquals(View.GONE,view.findViewById<View>(R.id.widget_timer).visibility)
                 }
@@ -82,7 +82,7 @@ class WidgetDeadlineTest {
                 val now=System.currentTimeMillis()
                 val next=WidgetState("RUNNING",8,now+35*60_000L,0,35,true,0,false,true)
                 FocusWidgets.render(c,1,true,next,now).reapply(a,view)
-                assertEquals(expected(next.end),view.findViewById<TextView>(R.id.widget_time_static).text.toString())
+                assertEquals("35:00",view.findViewById<TextView>(R.id.widget_time_static).text.toString())
                 assertEquals(View.GONE,view.findViewById<View>(R.id.widget_timer).visibility)
                 // Making the retained legacy child visible must not restart its ticking.
                 view.findViewById<View>(R.id.widget_timer).visibility=View.VISIBLE
@@ -111,7 +111,7 @@ class WidgetDeadlineTest {
                             val w=dp(when(shape) { 0 -> 250; 1 -> 150; else -> 164 }); val h=dp(if(shape==1) 150 else 64)
                             v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY)); v.layout(0,0,w,h)
                             val label=v.findViewById<TextView>(R.id.widget_time_static)
-                            val expected=when { state.timerState=="PAUSED" -> "180:00"; state.end<=now -> a.getString(R.string.widget_check_due); else -> expected(state.end) }
+                            val expected=when { state.timerState=="PAUSED" -> "180:00"; shape!=2 -> if(state.end<=now) "00:00" else "35:00"; state.end<=now -> a.getString(R.string.widget_check_due); else -> expected(state.end) }
                             assertEquals(expected,label.text.toString())
                             val available=label.width-label.compoundPaddingLeft-label.compoundPaddingRight
                             assertTrue("$lang shape=$shape '$expected' must fit without truncation",label.paint.measureText(expected)<=available)
@@ -130,7 +130,7 @@ class WidgetDeadlineTest {
         TimerEngine.rest(c); Store(c).use { it.clear() }
         try {
             ins.uiAutomation.adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET")
-            val providers=listOf(FocusWideWidget::class.java,FocusSquareWidget::class.java)
+            val providers=listOf(FocusWideWidget::class.java,FocusSquareWidget::class.java,FocusCompactWidget::class.java)
             val column=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL }
             for(type in providers) {
                 val info=manager.installedProviders.first { it.provider==ComponentName(c,type) }
@@ -158,11 +158,21 @@ class WidgetDeadlineTest {
             val current=Store(c).use { it.timer() }
             assertEquals("RUNNING",current.state); assertTrue(current.token>expired.token)
             assertEquals(expired.end,current.start); assertEquals(expired.end+35*60_000L,current.end)
-            waitFor("Both hosts must display the new round deadline") {
-                var match=false
-                ins.runOnMainSync { match=views.all { it.findViewById<TextView>(R.id.widget_time_static)?.text?.toString()==expected(current.end) } }
-                match
+            fun secondsShown(): List<String?> {
+                var digits = emptyList<String?>()
+                ins.runOnMainSync { digits = views.map { it.findViewById<TextView>(R.id.widget_time_static)?.text?.toString() } }
+                return digits
             }
+            fun awaitSynchronizedTick(previous: String? = null): String {
+                var sample = ""
+                waitFor("All three sizes must show the same remaining seconds") {
+                    val digits = secondsShown()
+                    sample = WidgetState.time(current.end - System.currentTimeMillis())
+                    sample != previous && digits.all { it == sample }
+                }
+                return sample
+            }
+            awaitSynchronizedTick(awaitSynchronizedTick())
             TimerEngine.finish(c,expired.token)
             assertEquals(current,Store(c).use { it.timer() })
             assertEquals("FAILED",Store(c).use { it.get(failed)!!.state })

@@ -86,7 +86,7 @@ object FocusWidgets {
         val quick=manager.getAppWidgetIds(ComponentName(context,FocusQuickWidget::class.java))
         val compact=manager.getAppWidgetIds(ComponentName(context,FocusCompactWidget::class.java))
         if(wide.isEmpty() && square.isEmpty() && quick.isEmpty() && compact.isEmpty()) {
-            CompactCountdown.unbind()
+            WidgetCountdown.unbind()
             return@synchronized
         }
         var state=snapshot(context)
@@ -95,13 +95,17 @@ object FocusWidgets {
             TimerEngine.restore(context,updateWidgets=false)
             state=snapshot(context)
         }
-        for(id in wide) manager.updateAppWidget(id,render(context,id,true,state))
-        for(id in square) manager.updateAppWidget(id,render(context,id,false,state))
-        for(id in quick) manager.updateAppWidget(id,renderQuick(context,id,state))
-        val compactLayout = compactLayout(context)
-        for(id in compact) manager.updateAppWidget(id,renderCompact(context,id,state,layout=compactLayout))
-        val deadline = if (state.timerState == "RUNNING") state.end else 0L
-        CompactCountdown.bind(context,compact,deadline,compactLayout)
+        val now = System.currentTimeMillis()
+        val countdowns = mutableMapOf<Int, MutableList<Int>>()
+        fun publishCountdown(id: Int, views: RemoteViews) {
+            manager.updateAppWidget(id, views)
+            countdowns.getOrPut(views.layoutId) { mutableListOf() }.add(id)
+        }
+        for (id in wide) publishCountdown(id, render(context, id, true, state, now))
+        for (id in square) publishCountdown(id, render(context, id, false, state, now))
+        for (id in compact) publishCountdown(id, renderCompact(context, id, state, now))
+        for (id in quick) manager.updateAppWidget(id, renderQuick(context, id, state, now))
+        WidgetCountdown.bind(context, countdowns, if (state.timerState == "RUNNING") state.end else 0L)
     }
     /** Fixed variants survive launcher configuration; SYSTEM resources remain owned by the host. */
     private fun layout(context: Context,wide: Boolean?=null): Int = when(Appearance.mode(context)) {
@@ -112,7 +116,11 @@ object FocusWidgets {
     fun render(context: Context,id: Int,wide: Boolean,state: WidgetState,now: Long=System.currentTimeMillis(),elapsed: Long=SystemClock.elapsedRealtime()): RemoteViews {
         val c=LocaleHelper.wrap(context)
         val views=RemoteViews(context.packageName,layout(context,wide))
-        bindTime(context,views,state,now,elapsed)
+        // Launchers may reapply these layouts over a running Chronometer from an older version.
+        views.setChronometer(R.id.widget_timer,elapsed,null,false)
+        views.setViewVisibility(R.id.widget_timer,View.GONE)
+        views.setViewVisibility(R.id.widget_time_static,View.VISIBLE)
+        bindCountdown(context,views,state,now)
         views.setTextViewText(R.id.widget_mode,c.getString(if(state.loop) R.string.widget_loop else R.string.widget_single))
         if(!wide) views.setTextViewText(R.id.widget_brand,c.getString(R.string.app_name))
         val failed=state.lastState in setOf("FAILED","SEND_FAILED","UNCERTAIN")
@@ -153,8 +161,7 @@ object FocusWidgets {
     fun renderCompact(context: Context,id: Int,state: WidgetState,now: Long=System.currentTimeMillis(),layout: Int=compactLayout(context)): RemoteViews {
         val c=LocaleHelper.wrap(context)
         val views=RemoteViews(context.packageName,layout)
-        views.setTextViewText(R.id.widget_time_static,WidgetState.time(state.remainingAt(now)))
-        views.setOnClickPendingIntent(R.id.widget_time_area,open(context,0))
+        bindCountdown(context,views,state,now)
         // One full-size button fits two cells. Ending remains available even if setup changed.
         val action=if(state.timerState=="RUNNING") WidgetAction.END else state.primary
         val label=when(action) {
@@ -178,7 +185,12 @@ object FocusWidgets {
         views.setOnClickPendingIntent(R.id.widget_status,open(context,if(!state.ready) 2 else if(failed) 1 else 0))
         return views
     }
-    private fun bindTime(context: Context,views: RemoteViews,state: WidgetState,now: Long,elapsed: Long) {
+    private fun bindCountdown(context: Context, views: RemoteViews, state: WidgetState, now: Long) {
+        views.setTextViewText(R.id.widget_time_static, WidgetState.time(state.remainingAt(now)))
+        views.setContentDescription(R.id.widget_time_area, LocaleHelper.wrap(context).getString(R.string.widget_open_focus))
+        views.setOnClickPendingIntent(R.id.widget_time_area, open(context, 0))
+    }
+    private fun bindCheckTime(context: Context,views: RemoteViews,state: WidgetState,now: Long,elapsed: Long) {
         val c=LocaleHelper.wrap(context)
         val left=state.remainingAt(now)
         val running=state.timerState=="RUNNING"
@@ -214,7 +226,7 @@ object FocusWidgets {
             views.setContentDescription(viewId,c.getString(R.string.quick_preset_description,minutes))
             views.setOnClickPendingIntent(viewId,command(context,id,action,state.token))
         }
-        bindTime(context,views,state,now,elapsed)
+        bindCheckTime(context,views,state,now,elapsed)
         val paused=state.timerState=="PAUSED"
         views.setTextViewText(R.id.widget_primary,c.getString(if(paused) R.string.quick_resume else R.string.quick_pause))
         views.setOnClickPendingIntent(R.id.widget_primary,command(context,id,if(paused) WidgetAction.RESUME else WidgetAction.PAUSE,state.token))
@@ -230,14 +242,13 @@ open class FocusWidgetProvider : AppWidgetProvider() {
         val result=goAsync()
         FocusWidgets.execute { try { TimerEngine.restore(context) } finally { result.finish() } }
     }
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) { FocusWidgets.refresh(context) }
     override fun onAppWidgetOptionsChanged(context: Context,manager: AppWidgetManager,id: Int,options: Bundle) { FocusWidgets.refresh(context) }
 }
 class FocusWideWidget : FocusWidgetProvider()
 class FocusSquareWidget : FocusWidgetProvider()
 class FocusQuickWidget : FocusWidgetProvider()
-class FocusCompactWidget : FocusWidgetProvider() {
-    override fun onDeleted(context: Context, appWidgetIds: IntArray) { FocusWidgets.refresh(context) }
-}
+class FocusCompactWidget : FocusWidgetProvider()
 
 class WidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context,intent: Intent) {

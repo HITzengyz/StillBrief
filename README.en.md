@@ -143,7 +143,7 @@ Long-press an empty area of your home screen, find **StillBrief** in the widget 
 
 **2×1 Quick focus** starts a session with one tap on **25, 35, or 45** minutes. Once running, tap **Pause**, then **Resume** when ready. It follows the Single or Loop mode selected in the app. Every loop uses the chosen preset without changing your saved default duration.
 
-The quick widget, bar, and tile show the scheduled check time, such as **Check 11:35**. Pausing shows the remaining duration; each new loop updates the check time. The app keeps its live countdown.
+The 4×1 bar, 2×2 tile and 2×1 Compact focus show the same remaining time. The digits hold when paused and start counting down again with each new round. The 2×1 Quick focus widget shows the scheduled check time, such as **Check 11:35**.
 
 Buttons work directly, without a confirmation dialog or opening the app:
 
