@@ -134,7 +134,7 @@ Flip your phone face down. If nothing pops up, you're good to keep going.
 
 Long-press an empty area of your home screen, find **StillBrief** in the widget picker, and add **2×1 Compact focus**, **2×1 Quick focus**, the **4×1 bar**, or the **2×2 tile**.
 
-**2×1 Compact focus** keeps just the time and one button. **Start** uses your saved duration and mode. While running, **End** stops the round and loop, then analyzes pending messages. When paused, the button becomes **Resume**. Tap the time to adjust the duration in the app.
+**2×1 Compact focus** shows the time left in the round, ticking down in seconds (for example, **34:59**). **Start** uses your saved duration and mode. While running, **End** stops the round and loop, then analyzes pending messages. When paused, the button becomes **Resume**. Tap the time to adjust the duration in the app.
 
 <p>
   <img src="docs/images/widget-compact-light.png" width="220" alt="2×1 Compact focus in light and dark">
@@ -143,7 +143,7 @@ Long-press an empty area of your home screen, find **StillBrief** in the widget 
 
 **2×1 Quick focus** starts a session with one tap on **25, 35, or 45** minutes. Once running, tap **Pause**, then **Resume** when ready. It follows the Single or Loop mode selected in the app. Every loop uses the chosen preset without changing your saved default duration.
 
-While running, widgets show the scheduled check time, such as **Check 11:35**. Pausing shows the remaining duration; each new loop updates the check time. The app keeps its live countdown.
+The quick widget, bar, and tile show the scheduled check time, such as **Check 11:35**. Pausing shows the remaining duration; each new loop updates the check time. The app keeps its live countdown.
 
 Buttons work directly, without a confirmation dialog or opening the app:
 

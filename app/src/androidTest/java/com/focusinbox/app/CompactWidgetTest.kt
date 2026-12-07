@@ -67,12 +67,12 @@ class CompactWidgetTest {
                             assertEquals(1,label.lineCount)
                         }
                         val time=view.findViewById<TextView>(R.id.widget_time_static)
-                        assertFalse(time.text.startsWith("-"))
-                        if(state.timerState=="RUNNING" && state.end<=now) assertEquals(activity.getString(R.string.widget_check_due),time.text)
-                        assertEquals(View.GONE,view.findViewById<View>(R.id.widget_timer).visibility)
-                        // Reapplying to an old host must not leave an active chronometer behind.
-                        remote.reapply(activity,view)
-                        assertEquals(View.GONE,view.findViewById<View>(R.id.widget_timer).visibility)
+                        val digits=when {
+                            state.timerState!="RUNNING" -> "180:00"
+                            state.end<=now -> "00:00"
+                            else -> "35:00"
+                        }
+                        assertEquals(digits,time.text.toString())
                     }
                 }
             }
@@ -116,6 +116,12 @@ class CompactWidgetTest {
             val first=Store(c).use { it.timer() }
             assertEquals(35*60_000L,first.interval); assertEquals(FocusMode.LOOP,first.mode)
             waitLabel(R.string.compact_end)
+            fun compactTime(): String {
+                var text=""
+                ins.runOnMainSync { text=views[0].findViewById<TextView>(R.id.widget_time_static).text.toString() }
+                return text
+            }
+            waitFor("Launcher must count down without another action") { compactTime() in setOf("34:59","34:58","34:57") }
             TimerEngine.pause(c); waitLabel(R.string.quick_resume); click()
             waitFor("Resume continues the same round") { Store(c).use { it.timer().state=="RUNNING" && it.timer().roundId==first.roundId } }
             waitLabel(R.string.compact_end)
@@ -144,6 +150,57 @@ class CompactWidgetTest {
             ins.runOnMainSync { activity.finish() }
         }
     }
+    @Test fun compactCountdownAdvancesLoopAndEndsSingleWhenAlarmIsLate() {
+        TimerEngine.rest(c)
+        val host = AppWidgetHost(c, 2650)
+        val manager = AppWidgetManager.getInstance(c)
+        val id = host.allocateAppWidgetId()
+        ins.uiAutomation.adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET")
+        try {
+            val provider = ComponentName(c, FocusCompactWidget::class.java)
+            assertTrue(manager.bindAppWidgetIdIfAllowed(id, provider))
+            lateinit var view: AppWidgetHostView
+            ins.runOnMainSync {
+                view = host.createView(c, id, manager.getAppWidgetInfo(id))
+                host.startListening()
+            }
+            fun displayed(): String? {
+                var value: String? = null
+                ins.runOnMainSync { value = view.findViewById<TextView>(R.id.widget_time_static)?.text?.toString() }
+                return value
+            }
+            FocusWidgets.updateAll(c)
+            waitFor("Widget must be bound") { displayed() != null }
+            for (mode in listOf(FocusMode.LOOP, FocusMode.SINGLE)) {
+                // Seed a real round with two seconds left without scheduling a system alarm.
+                val round = synchronized(TimerEngine) {
+                    Store(c).use { db ->
+                        db.stopFocus()
+                        db.startFocus(1, mode, System.currentTimeMillis() - 58_000)
+                    }.also { FocusWidgets.updateAll(c) }
+                }
+                waitFor("Show the final seconds") { displayed() in setOf("00:02", "00:01") }
+                if (mode == FocusMode.LOOP) {
+                    waitFor("Show seconds remaining in the next round") {
+                        val next = Store(c).use { it.timer() }
+                        next.start == round.end && displayed() in setOf("01:00", "00:59", "00:58")
+                    }
+                } else {
+                    waitFor("Single round stops and shows the default duration") {
+                        Store(c).use { it.timer().state == "IDLE" } &&
+                            displayed() == WidgetState.time(Settings(c).minutes * 60_000L)
+                    }
+                }
+            }
+        } finally {
+            host.stopListening()
+            host.deleteAppWidgetId(id)
+            host.deleteHost()
+            ins.uiAutomation.dropShellPermissionIdentity()
+            TimerEngine.rest(c)
+        }
+    }
+
     @Test fun captureActualCompactRemoteViewsInLightAndDark() {
         val settings=Settings(c); val language=settings.language; val appearance=settings.appearance
         val activity=ins.startActivitySync(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
@@ -160,7 +217,7 @@ class CompactWidgetTest {
                     }
                     column.addView(TextView(activity).apply { text="息间 · 2×1 紧凑专注"; textSize=20f; setTextColor(Color.parseColor(if(dark) "#e8e7e3" else "#262c28")) })
                     val idle=WidgetState("IDLE",7,0,0,35,true,0,false,true)
-                    val rows=listOf("未开始" to idle,"专注中 · 显示本轮检查时刻" to idle.copy(timerState="RUNNING",end=now+35*60_000L),"已暂停" to idle.copy(timerState="PAUSED",remaining=20*60_000L))
+                    val rows=listOf("未开始" to idle,"专注中 · 剩余时间" to idle.copy(timerState="RUNNING",end=now+34*60_000L+58_000L),"已暂停" to idle.copy(timerState="PAUSED",remaining=20*60_000L))
                     for((label,state) in rows) {
                         column.addView(TextView(activity).apply { text=label; textSize=12f; setTextColor(Color.parseColor(if(dark) "#b5b9b3" else "#666d65")); setPadding(0,dp(20),0,dp(6)) })
                         val view=FocusWidgets.renderCompact(c,126,state,now).apply(activity,column)

@@ -46,7 +46,7 @@ class ThemeWidgetTest {
                     val producer=host(producerNight)
                     val remote=when(shape) {
                         "quick" -> FocusWidgets.renderQuick(producer,123,running,now,0)
-                        "compact" -> FocusWidgets.renderCompact(producer,123,running,now,0)
+                        "compact" -> FocusWidgets.renderCompact(producer,123,running,now)
                         else -> FocusWidgets.render(producer,123,shape=="wide",running,now,0)
                     }
                     for(hostNight in listOf(false,true)) instrumentation.runOnMainSync {
@@ -59,7 +59,8 @@ class ThemeWidgetTest {
                         val onAccent=color(R.color.sb_light_on_accent,R.color.sb_dark_on_accent)
                         background(view,R.id.widget_root,color(R.color.sb_light_surface,R.color.sb_dark_surface))
                         background(view,R.id.widget_primary,accent)
-                        text(view,R.id.widget_timer,main); text(view,R.id.widget_time_static,main)
+                        if(shape!="compact") text(view,R.id.widget_timer,main)
+                        text(view,R.id.widget_time_static,main)
                         text(view,R.id.widget_primary,onAccent)
                         if(shape=="quick") {
                             background(view,R.id.widget_quick_setup,accent)

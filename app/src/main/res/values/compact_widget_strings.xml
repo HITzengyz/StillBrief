@@ -3,7 +3,5 @@
     <string name="compact_widget_description">2×1 时间面板，一键开始、继续或结束并分析。</string>
     <string name="compact_end">结束</string>
     <string name="compact_setup">设置</string>
-    <string name="compact_check">本轮检查</string>
-    <string name="compact_loop_check">循环检查</string>
     <string name="compact_failed">分析未完成</string>
 </resources>
