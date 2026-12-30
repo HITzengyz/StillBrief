@@ -1,13 +1,13 @@
 # 息间 × 时序 Android 合并版
 
-当前构建版本为 2.17.1，versionCode 47。使用 release 构建，签名安装包命名为 `StillBrief-Shixu-2.17.1.apk`。
+当前构建版本为 2.18.0，versionCode 48。使用 release 构建，签名安装包命名为 `StillBrief-Shixu-2.18.0.apk`。
 
 ## 构建与签名
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
 ./gradlew connectedDebugAndroidTest
-bash scripts/sign-release.sh /path/to/StillBrief-Shixu-2.17.1.apk
+bash scripts/sign-release.sh /path/to/StillBrief-Shixu-2.18.0.apk
 ```
 
 设置 JDK17、`ANDROID_HOME`，安装 Android SDK35 与 build-tools35.0.0。签名脚本默认使用本地 `.signing/`，也可用 `STILLBRIEF_SIGNING_DIR` 指定私有备份目录。
@@ -24,4 +24,6 @@ bash scripts/sign-release.sh /path/to/StillBrief-Shixu-2.17.1.apk
 
 验证紧急提醒初始关闭。用演示消息检查提前提醒、同轮去重、请求失败后保留原文、验证码和「我在等」优先级。再从摘要中分别对已提醒、未提醒的消息反馈，确认不同来源单独计数，取消建议不会写规则，群聊提及规则可以移除。
 
-验证从合并版 2.17.0 覆盖升级、日历事件增删改和重复同步、配对、离线冲突与删除传播、日程左右拖动、双指缩放、自动启停与手动计时相遇、旧日程小组件操作过期、时序 JSON 迁移、独立循环下切换任务、联动暂停与结束、桌面任务快捷键。
+验证从合并版 2.17.1 覆盖升级、日历事件增删改和重复同步、配对、离线冲突与删除传播、日程左右拖动、双指缩放、自动启停与手动计时相遇、旧日程小组件操作过期、时序 JSON 迁移、独立循环下切换任务、联动暂停与结束、桌面任务快捷键。
+
+扫码配对发布前，用隔离的测试服务验证桌面生成、刷新和关闭二维码，手机扫码后核对地址、同步计划，以及过期、重复兑换和证书不匹配时的处理。拒绝相机授权后仍可导入配对文件。

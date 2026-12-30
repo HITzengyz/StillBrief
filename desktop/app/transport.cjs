@@ -10,7 +10,7 @@ function profileOf(text) {
 }
 
 function request(profile,route,body,tag) {
-  if (!profile || !['plans','focus'].includes(route)) throw Error('尚未配对')
+  if (!profile || !['plans','focus','pair'].includes(route)) throw Error('尚未配对')
   const payload = body ? Buffer.from(JSON.stringify(body)) : null
   const headers = {Authorization:'Bearer '+profile.token}
   if (payload) Object.assign(headers,{'Content-Type':'application/json','Content-Length':payload.length})

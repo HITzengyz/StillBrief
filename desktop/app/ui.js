@@ -182,7 +182,7 @@ function draw(scroll=false){
    chart.scrollTop=scroll?Math.max(0,target*prefs.spacing/60):old
  }
 }
-function close(){draft=null;form.hidden=true;if(config.open) config.close()}
+function close(){scan.close();draft=null;form.hidden=true;if(config.open) config.close()}
 function select(d){day=d;month=d;frame.classList.remove('showrail');close();draw(true)}
 function overlaps(o){
  return list(o.d,o.type).some(s=>s.id!==o.id&&s.from<o.b&&s.until>o.a) ||
@@ -315,6 +315,8 @@ function action(key){
    case 'compact':compact();break
    case 'settings':openSettings();break
    case 'pair':case 'unpair':pair(key==='pair');break
+   case 'show-code':showCode();break
+   case 'hide-code':scan.close();break
    case 'sync':case 'wake':syncNow();focusSync();break
  }
 }
@@ -333,6 +335,7 @@ root.addEventListener('click',ev=>{
  else if(b.dataset.todo!==undefined)edit({...prefs.queue[+b.dataset.todo],type:2})
 })
 window.addEventListener('keydown',ev=>{
+ if(scan.open)return
  if(ev.key==='Escape'){if(zoom)compact();else close();return}
  if(!form.hidden||config.open||zoom||ev.metaKey||ev.ctrlKey||ev.altKey)return
  const key={ArrowLeft:'prev',ArrowRight:'next',t:'today',w:'week',d:'day',n:'add'}[ev.key]
@@ -399,9 +402,9 @@ function status(){
  if(config.open){
    q('#feedback').textContent=[cloud,linkStatus].filter(Boolean).join(' · ')
    q('[data-do=pair]').hidden=!!origin
-   q('[data-do=unpair]').hidden=q('[data-do=sync]').hidden=!origin
+   q('[data-do=show-code]').hidden=q('[data-do=unpair]').hidden=q('[data-do=sync]').hidden=!origin
    q('#help').textContent=origin?origin+' · 日程自动同步。开启联动后，手机会跟随电脑开始、暂停和结束专注。':
-     '手机和电脑导入同一份 StillBrief-pair.json 后，日程会自动同步。联动默认开启。'
+     '先导入服务器的 StillBrief-pair.json，再用手机扫码配对。'
  }
 }
 function showConflicts(){
@@ -421,6 +424,58 @@ function showConflicts(){
      }
    }
  }
+}
+const scan=q('#scan'), canvas=q('#scan canvas'), scanNote=q('#scan-note'), scanTime=q('#scan-time')
+let generation=0, countdown
+function clearCode(message){
+ generation++
+ clearInterval(countdown)
+ canvas.width=0
+ canvas.hidden=true
+ scanNote.hidden=false
+ scanNote.textContent=message
+ scanTime.textContent=''
+ q('#scan button.softbtn').disabled=false
+ bridge.hideCode()
+}
+scan.onclose=()=>clearCode('')
+async function showCode(){
+ if(!origin)return
+ if(!scan.open)scan.showModal()
+ clearCode('正在生成…')
+ const turn=generation
+ q('#scan button.softbtn').disabled=true
+ const result=await bridge.showCode()
+ if(turn!==generation||!scan.open)return
+ if(!result||result.error)return clearCode(result?.error||'请重试')
+ const {pixels,expires}=result
+ const width=canvas.width=canvas.height=(pixels.length+8)*6
+ const ctx=canvas.getContext('2d')
+ ctx.fillStyle='#fff'
+ ctx.fillRect(0,0,width,width)
+ ctx.fillStyle='#101826'
+ pixels.forEach((row,y)=>row.forEach((dark,x)=>{if(dark)ctx.fillRect((x+4)*6,(y+4)*6,6,6)}))
+ canvas.hidden=false
+ scanNote.hidden=true
+ q('#scan button.softbtn').disabled=false
+ let checking=false, next=0
+ async function update(){
+   const now=Date.now(), secs=Math.ceil((expires-now)/1000)
+   if(secs<=0)return clearCode('二维码已过期，请刷新')
+   scanTime.textContent=Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0')+' 后失效 · 仅限本人'
+   if(checking||now<next)return
+   next=now+2000
+   checking=true
+   try{
+     const state=await bridge.codeStatus()
+     if(turn!==generation)return
+     if(state==='used')clearCode('手机已领取配对信息')
+     else if(state!=='waiting')clearCode('二维码已失效，请刷新')
+   }catch{if(turn===generation)clearCode('连接中断，请刷新')}
+   finally{checking=false}
+ }
+ countdown=setInterval(update,500)
+ update()
 }
 function openSettings(){
  close()

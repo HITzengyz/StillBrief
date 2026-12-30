@@ -56,8 +56,46 @@ def validate(payload):
     return day, base, slots
 
 
+class PairInvites:
+    """One outstanding invitation per personal server, never persisted."""
+    TTL = 120
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.code = None
+        self.deadline = 0
+        self.used = False
+
+    def handle(self, payload, profile, claim=False):
+        if not isinstance(payload, dict):
+            raise ValueError()
+        with self.lock:
+            if not claim and payload == {'action': 'issue'}:
+                if 'url' not in profile:
+                    return 409, {'error': 'no_origin'}
+                self.code = secrets.token_urlsafe(32)
+                self.deadline = time.monotonic() + self.TTL
+                self.used = False
+                return 200, {'code': self.code, 'ttl': self.TTL}
+            code = payload.get('code')
+            matches = (self.code is not None and time.monotonic() < self.deadline and
+                       isinstance(code, str) and code.isascii() and hmac.compare_digest(self.code, code))
+            if claim:
+                if not matches or self.used or set(payload) != {'code'}:
+                    return 410, {'error': 'expired'}
+                self.used = True
+                return 200, profile
+            if payload.get('action') == 'cancel' and matches:
+                self.code = None
+                matches = False
+            elif payload.get('action') not in ('cancel', 'status'):
+                raise ValueError()
+            return 200, {'state': 'expired' if not matches else 'used' if self.used else 'waiting'}
+
+
 class Plans:
     def __init__(self, folder):
+        self.invites = PairInvites()
         self.changed = threading.Condition()
         self.path = folder / 'plans.sqlite3'
         with closing(sqlite3.connect(self.path)) as db:
@@ -210,16 +248,20 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {})
 
     def do_POST(self):
-        if self.path not in ('/api/plans', '/api/focus'):
+        if self.path not in ('/api/plans', '/api/focus', '/api/pair', '/api/pair/claim'):
             return self.reply(404, {})
-        if not self.authorized():
+        claim = self.path == '/api/pair/claim'
+        if not claim and not self.authorized():
             return
         try:
             size = int(self.headers.get('Content-Length', '0'))
-            if not 0 < size <= 131072 or self.headers.get_content_type() != 'application/json':
+            limit = 256 if self.path.startswith("/api/pair") else 131072
+            if not 0 < size <= limit or self.headers.get_content_type() != 'application/json':
                 return self.reply(400, {'error': 'payload'})
             payload = json.loads(self.rfile.read(size))
-            if self.path == '/api/focus':
+            if self.path == '/api/pair' or claim:
+                result = self.server.plans.invites.handle(payload, self.server.profile, claim)
+            elif self.path == '/api/focus':
                 if not isinstance(payload, dict):
                     raise ValueError()
                 result = self.server.plans.focus(payload)

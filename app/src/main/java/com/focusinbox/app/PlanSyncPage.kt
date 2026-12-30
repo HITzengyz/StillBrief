@@ -66,6 +66,9 @@ internal fun MainActivity.syncPage() {
             }
         }
     } else {
+        entry(cloud,R.string.sync_scan,icon="scan") {
+            startActivity(Intent(this,PairScannerActivity::class.java))
+        }
         entry(cloud,R.string.sync_pair,icon="lock") {
             openSyncFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"),PAIR_PLAN)
         }

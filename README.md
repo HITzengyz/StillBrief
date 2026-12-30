@@ -6,7 +6,7 @@
 
 做 **息间（StillBrief）** 的初衷很简单：**让手机照常收消息，但先别吵我。每隔一段时间，让 AI 帮我把攒下的通知快速过一遍。** 有值得查看的消息，整理成摘要提醒我；如果全是群聊水群、促销推送和系统提示，那就什么都别发，让我继续安静待着。
 
-[Android 2.17.1](https://github.com/HITzengyz/StillBrief/releases/tag/v2.17.1) · [Windows 和 macOS](https://github.com/HITzengyz/StillBrief/releases/tag/desktop-v1.0.0) · [手机上手指南](#上手指南) · [自部署同步服务](sync-server/README.md) · [English](README.en.md)
+[Android 2.18.0](https://github.com/HITzengyz/StillBrief/releases/tag/v2.18.0) · [Windows 和 macOS](https://github.com/HITzengyz/StillBrief/releases/tag/desktop-v1.1.0) · [手机上手指南](#上手指南) · [自部署同步服务](sync-server/README.md) · [English](README.en.md)
 
 只想用原来的通知筛选和番茄钟，也可以下载[独立版息间](https://github.com/HITzengyz/StillBrief/releases/tag/v2.13.1)。
 
@@ -22,11 +22,14 @@
 
 ## 手机和电脑怎么同步
 
-手机和电脑都可以单独用。想让两边的计划随时对得上，就在自己的服务器上跑一份[同步服务](sync-server/)。一份服务对应一份个人日程。客户端从你导入的配对文件里读取地址和访问令牌。
+手机和电脑都可以单独用。想让两边的计划随时对得上，就在自己的服务器上跑一份[同步服务](sync-server/)。一份服务对应一份个人日程。电脑导入一次配对文件，手机扫一下电脑上的二维码就能连上。
 
-1. 在服务器上下载[同步服务包](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.0.0/StillBrief-Sync-2.17.1.zip)，或克隆仓库进入 `sync-server/`。首次运行 `cp .env.example .env`，从下表选一种方式启动。
+1. 在服务器上下载[同步服务包](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.1.0/StillBrief-Sync-2.18.0.zip)，或克隆仓库进入 `sync-server/`。首次运行 `cp .env.example .env`，从下表选一种方式启动。
 2. 私下取回服务自动生成的 `data/StillBrief-pair.json`。有域名时，也可以用 `data/token` 登录网页，点「手机配对」下载。
-3. 电脑点 **设置 → 导入配对文件**。安卓点 **设置 → 日历与多端同步 → 导入服务器配对文件**，选同一份文件，确认地址后点 **开始同步**。
+3. 电脑点 **设置 → 导入配对文件**，选好文件后点 **手机扫码配对**。已经连上服务器的电脑直接点扫码按钮。
+4. 手机打开息间，点 **设置 → 日历与多端同步 → 扫一扫配对**，对准电脑上的二维码。核对地址后，点 **开始同步**。
+
+扫码需要桌面 1.1.0、Android 2.18.0 和支持扫码的同步服务。二维码两分钟内有效，只能用一次。用旧版、手机没有相机或不方便扫码时，也可以在手机上选 **导入服务器配对文件**。
 
 | 你的服务器 | 在 `.env` 里填什么 | 启动命令 |
 | --- | --- | --- |
@@ -141,7 +144,7 @@
 
 ## 上手指南
 
-从 [Android 发布页](https://github.com/HITzengyz/StillBrief/releases/tag/v2.17.1) 下载合并版，将 `StillBrief-Shixu-2.17.1.apk` 装到 Android 8.0 或更新的手机上。第一次打开，首页会带你完成三步。点 × 可以跳过，之后随时能在**设置**里接着配。
+从 [Android 发布页](https://github.com/HITzengyz/StillBrief/releases/tag/v2.18.0) 下载合并版，将 `StillBrief-Shixu-2.18.0.apk` 装到 Android 8.0 或更新的手机上。第一次打开，首页会带你完成三步。点 × 可以跳过，之后随时能在**设置**里接着配。
 
 ### 第一步，让息间读到通知
 

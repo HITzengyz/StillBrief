@@ -181,3 +181,11 @@ html{color-scheme:light dark}body{margin:0;overflow:hidden}
 #sbdesk26 .note{position:absolute;top:20%;width:90%;left:5%;text-align:center;pointer-events:none;color:var(--sub);font-size:13px}
 #sbdesk26 .err,#sbdesk26 .problem{color:var(--now)}
 #sbdesk26 button:focus-visible,#sbdesk26 select:focus-visible,#sbdesk26 input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+#sbdesk26 #scan{width:min(354px,92%)}
+#sbdesk26 .scan-area{display:grid;place-items:center;aspect-ratio:1;background:var(--soft);border-radius:15px;text-align:center;margin:16px 0}
+#sbdesk26 .scan-area canvas{display:block;width:100%;border-radius:15px;image-rendering:pixelated}
+#sbdesk26 #scan-time{color:var(--sub);font-size:13px}
+#sbdesk26 #scan-note{padding:20px;color:var(--blue)}
+#sbdesk26 .config:has(+ #scan[open]){visibility:hidden}
+#sbdesk26 .config:has(+ #scan[open])::backdrop{background:transparent}

@@ -7,8 +7,8 @@ const icons=Data.IconFile.from(fs.readFileSync('icon.ico')).icons.map(i=>i.data)
 for(const {id,lang} of Resource.IconGroupEntry.fromEntries(res.entries))
   Resource.IconGroupEntry.replaceIconsForResource(res.entries,id,lang,icons)
 for(const vi of Resource.VersionInfo.fromEntries(res.entries)){
-  vi.setFileVersion(1,0,0,0,1033)
-  vi.setProductVersion(1,0,0,0,1033)
+  vi.setFileVersion(1,1,0,0,1033)
+  vi.setProductVersion(1,1,0,0,1033)
   vi.setStringValues({lang:1033,codepage:1200},{
     FileDescription:'StillBrief',ProductName:'StillBrief',OriginalFilename:'StillBrief.exe',
     InternalName:'StillBrief',CompanyName:'StillBrief'

@@ -43,13 +43,16 @@ internal class RemotePlan(val rev:String,val slots:List<Slot>,val names:Map<Stri
     }
 }
 
+internal fun syncOrigin(url:String):String {
+    val uri=URI.create(url)
+    require(uri.scheme=="https" && uri.host!=null && uri.rawAuthority==url.removePrefix("https://") &&
+        uri.userInfo==null && (uri.port==-1 || uri.port in 1..65535))
+    return url
+}
+
 internal class PlanRemote(profile:String) {
     private val data=JSONObject(profile)
-    val origin=data.getString("url").also {
-        val uri=URI.create(it)
-        require(uri.scheme=="https" && uri.host!=null && uri.rawAuthority==it.removePrefix("https://") &&
-            uri.userInfo==null && (uri.port==-1 || uri.port in 1..65535))
-    }
+    val origin=syncOrigin(data.getString("url"))
     private val token=data.getString("token").also { require(it.matches(Regex("[A-Za-z0-9_-]{40,64}"))) }
     // An optional private TLS certificate applies only to this endpoint. Host checks stay enabled.
     private val factory=data.optString("certificate").takeIf { it.isNotEmpty() }?.let {

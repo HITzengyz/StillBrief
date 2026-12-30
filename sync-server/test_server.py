@@ -35,6 +35,38 @@ class SyncTests(unittest.TestCase):
         conn.close()
         return r.status, json.loads(body) if path.startswith('/api/') else body
 
+    def test_scan_invitation(self):
+        from unittest.mock import patch
+        self.server.profile = dict(url='https://plans.example.com', token=self.token)
+        def manage(action='issue', auth=True, **extra):
+            return self.call(dict(action=action, **extra), auth, '/api/pair')
+        def claim(code):
+            return self.call(dict(code=code), False, '/api/pair/claim')
+        self.assertEqual(401, manage(auth=False)[0])
+        first = manage()[1]['code']
+        self.assertNotEqual(first, self.token)
+        second = manage()[1]['code']
+        self.assertEqual(410, claim(first)[0])
+        manage('cancel', code=first)
+        self.assertEqual(401, manage('status', auth=False, code=second)[0])
+        self.assertEqual('waiting', manage('status', code=second)[1]['state'])
+        self.assertEqual(410, claim(None)[0])
+        self.assertEqual(410, claim('错误')[0])
+        with ThreadPoolExecutor(2) as pool:
+            replies = list(pool.map(claim, [second, second]))
+        self.assertEqual([200,410], sorted(a for a,_ in replies))
+        self.assertEqual(self.server.profile, dict(replies)[200])
+        self.assertEqual('used', manage('status', code=second)[1]['state'])
+        self.assertEqual(410, claim(second)[0])
+        third = manage()[1]['code']
+        manage('cancel', code=third)
+        self.assertEqual(410, claim(third)[0])
+        with patch('server.time.monotonic', return_value=100):
+            last = manage()[1]['code']
+        with patch('server.time.monotonic', return_value=220):
+            self.assertEqual(410, claim(last)[0])
+        self.assertEqual({}, self.db.snapshot()['days'])
+
     def test_focus_ownership_and_expiry(self):
         def focus(data=None, auth=True):
             return self.call(data, auth, '/api/focus')

@@ -2,6 +2,8 @@ const {app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, safeStorage, dialog
 const path = require('node:path')
 const fs = require('node:fs')
 const {profileOf,request} = require('./transport.cjs')
+const {Invite} = require('./invite.cjs')
+const invite = new Invite()
 const mac = process.platform==='darwin'
 app.setName('StillBrief')
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -107,12 +109,24 @@ function launch() {
     pairError=false
     return profile.url
   })
+  win.on('hide',()=>{invite.cancel();send('hide-code')})
+  app.on('before-quit',()=>invite.cancel())
+  ipcMain.handle('show-code',async()=>{
+    try { return await invite.open(profile) }
+    catch (e) { return {error:['配对已失效','请更新同步服务'].includes(e.message)?e.message:'连接失败，请检查网络后重试'} }
+  })
+  ipcMain.handle('code-status',()=>invite.status())
+  ipcMain.on('hide-code',()=>invite.cancel())
   ipcMain.handle('unpair',()=>{
+    invite.cancel()
     if (fs.existsSync(secret)) fs.unlinkSync(secret)
     profile=undefined
     pairError=false
   })
-  ipcMain.handle('exchange',(_,route,body,tag)=>request(profile,route,body,tag))
+  ipcMain.handle('exchange',(_,route,body,tag)=>{
+    if (route!=='focus' && route!=='plans') throw Error('未知操作')
+    return request(profile,route,body,tag)
+  })
   ipcMain.handle('compact',(_,on)=>{
     if (on && !normal) {
       if (win.isFullScreen()) return false

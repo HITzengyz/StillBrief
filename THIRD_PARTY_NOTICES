@@ -53,3 +53,10 @@ StillBrief Desktop uses Electron. Desktop archives include Electron's LICENSE
 and LICENSES.chromium.html in the application directory on Windows and under
 StillBrief.app/Contents/Resources on macOS. The desktop packaging tools use
 resedit and pe-library (MIT) to build the Windows executable.
+
+Desktop QR generation uses qrcode-generator 2.0.4 by Kazuhiko Arase (MIT).
+The vendored qrcode.cjs includes the copyright and license.
+Android QR scanning uses ZXing core 3.5.3 and ZXing Android Embedded 4.3.0
+(JourneyApps), Apache License 2.0. See LICENSES/Gradle-Apache-2.0.txt.
+https://github.com/zxing/zxing
+https://github.com/journeyapps/zxing-android-embedded

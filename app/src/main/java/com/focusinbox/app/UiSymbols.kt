@@ -51,6 +51,11 @@ object UiSymbols {
                             paint.style=Paint.Style.STROKE
                         } else { lines(10f,9f,10f,15f); lines(14f,9f,14f,15f) }
                     }
+                    "scan" -> {
+                        lines(3f,8f,3f,4f,8f,4f); lines(16f,4f,21f,4f,21f,8f)
+                        lines(3f,16f,3f,20f,8f,20f); lines(16f,20f,21f,20f,21f,16f)
+                        lines(5f,12f,19f,12f)
+                    }
                     "calendar" -> {
                         drawRoundRect(3f,5f,21f,21f,3f,3f,paint)
                         lines(8f,3f,8f,7f); lines(16f,3f,16f,7f); lines(3f,10f,21f,10f)

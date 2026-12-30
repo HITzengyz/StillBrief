@@ -16,7 +16,7 @@ VERSION = json.loads((ROOT/'app/package.json').read_text())['version']
 ELECTRON = "45.8.3"
 # A local pairing file or schedule must never end up in a distribution.
 APP_FILES = ('book.js', 'icon.png', 'index.html', 'main.cjs', 'package.json',
-             'preload.cjs', 'style.css', 'transport.cjs', 'ui.js')
+             'preload.cjs', 'qrcode.cjs', 'invite.cjs', 'style.css', 'transport.cjs', 'ui.js')
 OUT.mkdir(exist_ok=True, parents=True)
 
 

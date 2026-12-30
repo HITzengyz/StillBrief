@@ -16,7 +16,15 @@
     <string name="sync_share">All planned days sync both ways. Your phone follows desktop focus by default. Check the server address.</string>
     <string name="sync_disconnect">Disconnect server</string>
     <string name="sync_keep">Plans already saved on either device will stay there.</string>
-    <string name="sync_help">Open your server in a browser. Sign in, download StillBrief-pair.json and import it on your phone.</string>
+    <string name="sync_help">Choose 手机扫码配对 in desktop settings, or import a pairing file.</string>
+    <string name="sync_scan">Scan to pair</string>
+    <string name="sync_aim">Scan the pairing code on your computer</string>
+    <string name="sync_camera">Camera unavailable. Check permissions or import the pairing file.</string>
+    <string name="sync_invalid_qr">Scan a StillBrief desktop pairing code.</string>
+    <string name="sync_expired_qr">This code is no longer valid. Refresh it on your computer.</string>
+    <string name="sync_scan_failed">Check your network and server address, then refresh the code and retry.</string>
+    <string name="sync_connecting">Connecting…</string>
+    <string name="sync_paired">Paired. Syncing plans…</string>
     <string name="sync_cal_help">StillBrief keeps calendar events up to date. For a one-time import, export an .ics file.</string>
     <string name="desktop_link">Follow desktop focus</string>
     <string name="desktop_link_hint">Follow start, pause, resume and stop on your computer. Turn this off to continue the current session independently.</string>
