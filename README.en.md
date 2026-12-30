@@ -125,7 +125,7 @@ Choose **Single** or **Auto-repeat** at the top right of the Focus tab, then hit
 
 Start a 35-minute loop at 9:00. At 10:10, the timer reads **Round 3 · 2 done**. Quiet rounds count, too. Pausing, changing the remaining time or checking messages early leaves the count alone. End the session and the next one starts at round 1.
 
-Under the timer, you’ll see a [little note](docs/round-notes.md). Four rounds out of five draw from phrases printed on Starbucks pickup orders in China. The fifth brings a line of poetry, a wish or a note from StillBrief. You’ll see each pickup phrase once before the set reshuffles.
+Under the timer, you’ll see a [little note](docs/round-notes.md). Four rounds out of five draw from 300 pickup phrases used by Starbucks in China. The fifth brings a line of poetry, a wish or a note from StillBrief. You’ll see each pickup phrase once before the set reshuffles.
 
 <p>
   <img src="docs/images/focus.png" width="280" alt="Choose Single or Loop on the focus screen">

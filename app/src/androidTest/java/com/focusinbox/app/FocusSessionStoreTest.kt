@@ -19,6 +19,24 @@ class FocusSessionStoreTest {
     @After fun after() { db.close(); context.deleteDatabase(name) }
     private fun n(at: Long,body: String="message",key: String="key")=Notice(key=key,pkg="chat",app="Chat",title="Friend",body=body,at=at,kind="private",sourceTime=at)
     private fun count(table: String)=db.readableDatabase.rawQuery("SELECT COUNT(*) FROM $table",null).use { it.moveToFirst(); it.getLong(0) }
+    @Test fun legacyDeckKeepsTheCurrentRoundAndTheFifthRoundAcrossReopens() {
+        val before = db.startFocus(1, FocusMode.LOOP, 1000)
+        db.writableDatabase.execSQL("UPDATE timer SET noteIndex=0 WHERE id=1")
+        db.writableDatabase.execSQL("UPDATE meta SET value='4:950' WHERE name='roundNotes'")
+        db.close()
+        db = Store(context,name,emptySet()) { DeliveryTarget.LOCAL }
+        assertEquals(before.copy(noteIndex=0), db.timer())
+        assertTrue(db.advanceTimer(before.token, before.end))
+        val fifth = db.timer()
+        assertFalse(RoundNotes.isPickup(fifth.noteIndex))
+        db.close()
+        db = Store(context,name,emptySet()) { DeliveryTarget.LOCAL }
+        assertTrue(db.advanceTimer(fifth.token, fifth.end))
+        val next = db.timer().noteIndex
+        assertTrue(RoundNotes.isPickup(next))
+        assertNotEquals(0, next)
+    }
+
     @Test fun pickupOrderSurvivesAReopenAndOnlyAdvancesForNewRounds() {
         val shown = mutableSetOf<Int>()
         var timer = db.startFocus(1, FocusMode.LOOP, 1000)

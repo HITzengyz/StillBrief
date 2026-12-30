@@ -7,34 +7,46 @@ import kotlin.random.Random
 
 /** The timer stores just the line number. Both languages use the same order. */
 internal object RoundNotes {
-    const val COUNT = 950
+    const val COUNT = 1076
 
-    // One-based line numbers from docs/round-notes.md. The five red-cup illustrations
-    // (861–865) are not pickup slips. The timer itself uses zero-based indices.
-    private val pickupLines = ((1..20) + listOf(86, 205, 212, 249) + (801..860) + (866..COUNT)).toIntArray()
+    // One-based lines in release order. Append new entries, including reclassified
+    // notes, so the saved deck size identifies exactly which slips to add.
+    private val pickupLines = (
+        (1..20) + listOf(86, 205, 212, 249) + (801..860) + (866..950) +
+            listOf(202, 203, 236, 290, 300) + (951..COUNT)
+    ).toIntArray()
 
     fun isPickup(index: Int) = index + 1 in pickupLines
 
     data class Draw(val index: Int, val state: String)
 
-    /** Four pickup slips, then one other note. Persist only the phase and remaining line numbers. */
+    /** Four pickup slips, then one other note. State is phase:deckSize:remainingLines. */
     fun next(previous: Int, state: String?, random: Random = Random.Default): Draw {
         val phase = state?.substringBefore(':')?.toInt() ?: 0
-        val remaining = state?.substringAfter(':') ?: shuffled(previous, random)
+        val remaining = remainingLines(state?.substringAfter(':'), previous, random)
         if (phase == 4) {
             var other: Int
             do {
                 other = random.nextInt(COUNT)
             } while (isPickup(other))
-            return Draw(other, "0:$remaining")
+            return Draw(other, "0:${pickupLines.size}:$remaining")
         }
         val index = remaining.substringBefore(',').toInt() - 1
         val rest = remaining.substringAfter(',', "").ifEmpty { shuffled(index, random) }
-        return Draw(index, "${phase + 1}:$rest")
+        return Draw(index, "${phase + 1}:${pickupLines.size}:$rest")
     }
 
-    private fun shuffled(previous: Int, random: Random): String {
-        val order = pickupLines.copyOf()
+    private fun remainingLines(saved: String?, previous: Int, random: Random): String {
+        if (saved == null) return shuffled(previous, random)
+        // 2.9.2 stored just the remaining lines of its 169-slip deck.
+        val size = saved.substringBefore(':', "169").toInt()
+        val remaining = saved.substringAfter(':')
+        if (size == pickupLines.size) return remaining
+        val expanded = remaining.split(',').map { it.toInt() } + pickupLines.drop(size)
+        return shuffled(previous, random, expanded.toIntArray())
+    }
+
+    private fun shuffled(previous: Int, random: Random, order: IntArray = pickupLines.copyOf()): String {
         order.shuffle(random)
         if (order.first() == previous + 1) {
             val other = random.nextInt(1, order.size)

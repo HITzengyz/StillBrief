@@ -53,4 +53,23 @@ class RoundNotesTest {
         assertTrue(upgraded.index in verified)
         assertNotEquals(first, upgraded.index)
     }
+
+    @Test fun anUpgradeMixesNewSlipsIntoTheUnseenPartOfTheOldDeckOnlyOnce() {
+        val oldLines = (1..20) + listOf(86, 205, 212, 249) + (801..860) + (866..950)
+        val unseen = verified.map { it + 1 }.toMutableSet()
+        unseen.removeAll(oldLines.toSet())
+        unseen.addAll(listOf(1, 805, 950))
+        val random = Random(35)
+        var state = "3:1,805,950"
+        var previous = 1
+        var phase = 3
+        while (unseen.isNotEmpty()) {
+            val draw = RoundNotes.next(previous, state, random)
+            if (phase == 4) assertFalse(draw.index in verified)
+            else assertTrue("Repeated or previously seen line ${draw.index + 1}", unseen.remove(draw.index + 1))
+            state = draw.state
+            previous = draw.index
+            phase = (phase + 1) % 5
+        }
+    }
 }
