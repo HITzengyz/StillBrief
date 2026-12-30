@@ -116,14 +116,16 @@ From **Local notifications and Do Not Disturb**, jump into your system DND setti
 
 On the **Focus** tab, tap the timer, then drag the dial or tap a preset (**15, 25, 35, 45, or 60 minutes**—or tap the center digits to type a custom time).
 
-Choose **Single** or **Auto-repeat** at the top right of the focus card, then hit **Start focus**. You can switch modes mid-session without resetting the remaining time:
+Choose **Single** or **Auto-repeat** at the top right of the Focus tab, then hit **Start focus**. You can switch modes mid-session without resetting the remaining time:
 
 | Mode | What happens when time's up | Best for |
 | --- | --- | --- |
 | **Single** | Stops the timer and summarizes the round | Reading a paper, finishing a specific ticket |
 | **Loop** | Starts the next round immediately while analyzing the previous one in the background | Full-day work sessions with periodic check-ins |
 
-Flip your phone face down. If nothing pops up, you're good to keep going.
+Start a 35-minute loop at 9:00. At 10:10, the timer reads **Round 3 · 2 done**. Quiet rounds count, too. Pausing, changing the remaining time or checking messages early leaves the count alone. End the session and the next one starts at round 1.
+
+Each round gets a [little note](docs/round-notes.md), like “Saved you the window seat.” It stays with you until the next round.
 
 <p>
   <img src="docs/images/focus.png" width="280" alt="Choose Single or Loop on the focus screen">
@@ -134,7 +136,7 @@ Flip your phone face down. If nothing pops up, you're good to keep going.
 
 With your phone on your desk, tap **Start dimmed**. If the timer is already running, tap **Dim screen** to keep going. StillBrief stays in the foreground at low brightness, which can help if your phone pauses network access when it sleeps.
 
-The countdown moves once a minute to reduce screen wear. Tap the screen and choose **Go black** to hide the digits too. Tap again to check the time. **Exit dim view** restores your usual brightness and leaves the timer running.
+The timer, round count and note move together once a minute to reduce screen wear. Tap the screen and choose **Go black** to hide everything. Tap again to check the time. **Exit dim view** restores your usual brightness and leaves the timer running.
 
 Your phone stays unlocked and uses more power than it would with the screen off. Locking your phone or switching apps exits this view. **Auto-repeat** keeps it across rounds. **Single** lets the screen sleep once the summary finishes, allowing up to three extra minutes.
 

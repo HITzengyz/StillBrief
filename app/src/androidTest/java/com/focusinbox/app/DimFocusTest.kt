@@ -84,6 +84,8 @@ class DimFocusTest {
             val clock = dialog.findViewById<TextView>(R.id.dim_clock)
             dialog.findViewById<View>(R.id.dim_toggle_clock).performClick()
             assertFalse(clock.isShown)
+            assertFalse(dialog.findViewById<View>(R.id.round_note).isShown)
+            assertFalse(dialog.findViewById<View>(R.id.round_progress).isShown)
             assertFalse(dialog.findViewById<View>(R.id.dim_controls).isShown)
             assertEquals(0f, window.attributes.screenBrightness, 0f)
             dialog.findViewById<View>(R.id.dim_screen).performClick()
@@ -182,8 +184,27 @@ class DimFocusTest {
         TimerEngine.setMode(context, FocusMode.LOOP)
         val first = Store(context).use { it.startFocus(1, FocusMode.LOOP, System.currentTimeMillis() - 56_000L) }
         val dialog = enter()
+        val note = dialog.findViewById<TextView>(R.id.round_note)
+        val progress = dialog.findViewById<TextView>(R.id.round_progress)
+        val initialNote = RoundNotes.read(activity.resources, first.noteIndex)
+        await { note.text.toString() == initialNote && progress.text.toString() == first.roundProgress(activity.resources) }
+        ins.runOnMainSync {
+            val clock = dialog.findViewById<View>(R.id.dim_clock)
+            val block = clock.parent as View
+            assertTrue(progress.top >= block.paddingTop && progress.bottom <= clock.top)
+            assertTrue(note.top >= clock.bottom && note.bottom <= block.height - block.paddingBottom)
+            for (caption in listOf(progress, note)) {
+                val visible = android.graphics.Rect()
+                assertTrue(caption.getGlobalVisibleRect(visible))
+                assertEquals(caption.height, visible.height())
+            }
+        }
         await { dialog.session.roundId != first.roundId }
         val next = timer()
+        val nextNote = RoundNotes.read(activity.resources, next.noteIndex)
+        assertNotEquals(initialNote, nextNote)
+        assertEquals(1L, next.completedRounds)
+        await { note.text.toString() == nextNote && progress.text.toString() == next.roundProgress(activity.resources) }
         assertEquals(next.roundId, dialog.session.roundId)
         assertEquals(first.end, next.start)
         assertTrue(dialog.isShowing)
@@ -192,7 +213,9 @@ class DimFocusTest {
         await { !dialog.isShowing }
         ins.waitForIdleSync()
         assertEquals("PAUSED", timer().state)
+        await { activity.findViewById<TextView>(R.id.round_note).text.toString() == nextNote }
         val resumed = enter()
+        await { resumed.findViewById<TextView>(R.id.round_note).text.toString() == nextNote }
         assertEquals(next.roundId, timer().roundId)
         assertEquals("RUNNING", timer().state)
         ins.runOnMainSync { resumed.cancel() }

@@ -15,6 +15,8 @@
     <item name="focus_loop" type="id"/>
     <item name="focus_mode_menu" type="id"/>
     <item name="focus_clock" type="id"/>
+    <item name="round_progress" type="id"/>
+    <item name="round_note" type="id"/>
     <item name="dim_focus" type="id"/>
     <item name="dim_screen" type="id"/>
     <item name="dim_clock" type="id"/>

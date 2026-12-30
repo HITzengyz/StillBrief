@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private var historyTab=0
     private var clock: CountdownTextView?=null
     private var status: TextView?=null
+    private var roundNote: TextView?=null
     private var pending: TextView?=null
     private var nextCheck: TextView?=null
     private var lastSummary: TextView?=null
@@ -178,7 +179,7 @@ class MainActivity : Activity() {
         if(page==2) savedForm=captureForm?.invoke() ?: savedForm
         captureForm=null; localStatusView=null
         pageActions.removeAllViews(); pageActions.visibility=View.GONE
-        page=which; nextCheck=null; lastSummary=null; focusProgress=null; focusAlerts=null; clock=null; status=null; pending=null; startButton=null; pauseButton=null; restButton=null; analyzeButton=null; modeButton=null
+        page=which; nextCheck=null; lastSummary=null; focusProgress=null; focusAlerts=null; clock=null; status=null; roundNote=null; pending=null; startButton=null; pauseButton=null; restButton=null; analyzeButton=null; modeButton=null
         val scroll=ScrollView(this).apply { isVerticalScrollBarEnabled=false }; pageScroll=scroll
         val generation=uiGeneration
         val restoreY=scrollPositions[which] ?: 0
@@ -235,11 +236,15 @@ class MainActivity : Activity() {
             setPadding(dp(13),0,dp(7),0); minWidth=0
         }
         val dial=FrameLayout(this)
-        content.addView(dial,LinearLayout.LayoutParams(-1,dp(302)).apply { topMargin=dp(12); bottomMargin=dp(20) })
+        content.addView(dial,LinearLayout.LayoutParams(-1,dp(302)).apply { topMargin=dp(12) })
         focusProgress=FocusProgressView(this).also { dial.addView(it,FrameLayout.LayoutParams(-1,-1)) }
         val center=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER; setPadding(dp(32),0,dp(32),0) }
         dial.addView(center,FrameLayout.LayoutParams(-1,-1))
-        status=label("",14f,parent=center).apply { gravity=Gravity.CENTER; setTextColor(palette.secondary); minimumHeight=dp(48) }
+        status=label("",14f,parent=center).apply {
+            id=R.id.round_progress; gravity=Gravity.CENTER; setTextColor(palette.secondary)
+            layoutParams=LinearLayout.LayoutParams(dp(198),dp(48)); maxLines=1
+            setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
         clock=CountdownTextView(this).apply {
             textSize=65f; setTextColor(ink); setPadding(0,0,0,0); UiStyle.text(this,550,numbers=true)
             id=R.id.focus_clock; fontFeatureSettings="'tnum'"; gravity=Gravity.CENTER; maxLines=1
@@ -252,6 +257,12 @@ class MainActivity : Activity() {
             gravity=Gravity.CENTER; setTextColor(accent); minimumHeight=dp(48)
             setCompoundDrawablesRelative(UiSymbols.drawable(this@MainActivity,"edit",accent,15),null,null,null)
             compoundDrawablePadding=dp(5); setOnClickListener { editDuration() }
+        }
+        roundNote=label("",14f).apply {
+            id=R.id.round_note; gravity=Gravity.CENTER; setTextColor(palette.secondary)
+            setPadding(0,0,0,dp(5)); maxLines=1
+            layoutParams=LinearLayout.LayoutParams(-1,dp(32))
+            setAutoSizeTextTypeUniformWithConfiguration(10,15,1,android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         val primary=row().apply { isBaselineAligned=false; gravity=Gravity.TOP; setPadding(0,dp(5),0,0) }
         fun changeTimer(action: ()->Unit) {
@@ -392,10 +403,15 @@ class MainActivity : Activity() {
             updateDimButton(t.state)
             restButton?.visibility=if(t.state=="IDLE") View.GONE else View.VISIBLE
             val sec=(millis+999)/1000; clock?.apply { setCountdown("%02d:%02d".format(sec/60,sec%60),animateClock && t.state=="RUNNING"); contentDescription=text.toString()+" · "+tr(R.string.timer_adjust_description) }
+            val loop=mode==FocusMode.LOOP
             status?.text=when(t.state) {
-                "RUNNING" -> tr(R.string.design_focusing)
-                "PAUSED" -> tr(R.string.design_paused)
-                else -> tr(R.string.design_ready)
+                "RUNNING" -> if(loop) t.roundProgress(resources) else tr(R.string.design_focusing)
+                "PAUSED" -> if(loop) tr(R.string.round_paused,t.completedRounds+1) else tr(R.string.design_paused)
+                else -> if(loop && t.mode==FocusMode.LOOP && t.completedRounds>0) tr(R.string.round_last,t.completedRounds) else tr(R.string.design_ready)
+            }
+            roundNote?.apply {
+                visibility=if(t.state=="IDLE") View.INVISIBLE else View.VISIBLE
+                if(visibility==View.VISIBLE) RoundNotes.bind(this,t)
             }
             val last=db.batches().firstOrNull()
             focusProgress?.progress=if(t.state=="IDLE") 1f else (millis.toFloat()/t.interval.coerceAtLeast(1)).coerceIn(0f,1f)

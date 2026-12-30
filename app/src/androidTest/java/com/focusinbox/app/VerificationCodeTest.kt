@@ -179,10 +179,16 @@ class VerificationCodeTest {
             it.execSQL("ALTER TABLE batches RENAME TO batches_v5")
             it.execSQL("CREATE TABLE batches(id INTEGER PRIMARY KEY AUTOINCREMENT,state TEXT NOT NULL,created INTEGER NOT NULL,message TEXT NOT NULL DEFAULT '',error TEXT NOT NULL DEFAULT '',ids TEXT NOT NULL DEFAULT '',target TEXT NOT NULL DEFAULT 'FEISHU',roundId INTEGER NOT NULL DEFAULT 0)")
             it.execSQL("INSERT INTO batches SELECT id,state,created,message,error,ids,target,roundId FROM batches_v5")
-            it.execSQL("DROP TABLE batches_v5"); it.version=4
+            it.execSQL("DROP TABLE batches_v5")
+            it.execSQL("CREATE TABLE timer_v4 AS SELECT id,state,endAt,remaining,token,startAt,mode,intervalMs,roundId FROM timer")
+            it.execSQL("DROP TABLE timer")
+            it.execSQL("ALTER TABLE timer_v4 RENAME TO timer")
+            it.version=4
         }
         db=Store(context,dbName,emptySet())
-        assertEquals(5,db.readableDatabase.version); assertEquals(original,db.timer())
+        assertEquals(6,db.readableDatabase.version)
+        assertTrue(db.timer().noteIndex in 0 until RoundNotes.COUNT)
+        assertEquals(original.copy(noteIndex=db.timer().noteIndex),db.timer())
         assertEquals("QUEUED",db.get(history)!!.state); assertEquals("",db.get(history)!!.instantKey)
         assertEquals(1,db.notices(history).size)
         assertNotNull(db.queueCode(notice(4000),"123456",UiLanguage.CHINESE))

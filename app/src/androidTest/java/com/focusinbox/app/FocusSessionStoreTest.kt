@@ -19,6 +19,67 @@ class FocusSessionStoreTest {
     @After fun after() { db.close(); context.deleteDatabase(name) }
     private fun n(at: Long,body: String="message",key: String="key")=Notice(key=key,pkg="chat",app="Chat",title="Friend",body=body,at=at,kind="private",sourceTime=at)
     private fun count(table: String)=db.readableDatabase.rawQuery("SELECT COUNT(*) FROM $table",null).use { it.moveToFirst(); it.getLong(0) }
+    @Test fun lateWakeCountsEveryFullWindowButOnlyQueuesActualMessagesOnce() {
+        val first=db.startFocus(35,FocusMode.LOOP,1000L)
+        assertEquals(0L,first.completedRounds)
+        assertTrue(db.insert(n(2000)))
+        val wake=first.end+2*first.interval+5000
+        assertTrue(db.advanceTimer(first.token,wake))
+        assertFalse(db.advanceTimer(first.token,wake))
+        val fourth=db.timer()
+        assertEquals(3L,fourth.completedRounds)
+        assertEquals(first.start+3*first.interval,fourth.start)
+        assertEquals(first.end+3*first.interval,fourth.end)
+        assertNotEquals(first.noteIndex,fourth.noteIndex)
+        assertEquals(first.roundId,db.batches().single().roundId)
+        db.close()
+        db=Store(context,name,emptySet()) { DeliveryTarget.LOCAL }
+        assertEquals(fourth,db.timer())
+        assertTrue(db.advanceTimer(fourth.token,fourth.end))
+        assertEquals(4L,db.timer().completedRounds)
+        assertEquals(1,db.batches().size)
+    }
+    @Test fun notesAndCountFollowRoundsRatherThanButtonsOrBatches() {
+        val first=db.startFocus(1,FocusMode.LOOP,1000)
+        db.advanceTimer(first.token,first.end)
+        val second=db.timer()
+        db.insert(n(62_000))
+        assertNotNull(db.createBatch(63_000))
+        db.pauseFocus(64_000)
+        db.adjustRemaining(2,65_000)
+        db.changeFocusMode(FocusMode.SINGLE,66_000)
+        db.changeFocusMode(FocusMode.LOOP,67_000)
+        val resumed=db.startFocus(10,FocusMode.LOOP,80_000)
+        assertEquals(1L,resumed.completedRounds)
+        assertEquals(second.noteIndex,resumed.noteIndex)
+        assertTrue(db.stopFocus(81_000))
+        assertEquals(1L,db.timer().completedRounds)
+        val fresh=db.startFocus(1,FocusMode.SINGLE,82_000)
+        assertEquals(0L,fresh.completedRounds)
+        assertNotEquals(second.noteIndex,fresh.noteIndex)
+        db.advanceTimer(fresh.token,fresh.end)
+        assertEquals("IDLE",db.timer().state)
+        assertEquals(1L,db.timer().completedRounds)
+    }
+    @Test fun v5UpgradeKeepsTheDeadlinePendingNoticesAndFirstCycle() {
+        val old=db.startFocus(1,FocusMode.LOOP,1000)
+        db.insert(n(2000))
+        db.close()
+        SQLiteDatabase.openDatabase(context.getDatabasePath(name).path,null,SQLiteDatabase.OPEN_READWRITE).use {
+            it.execSQL("CREATE TABLE timer_v5 AS SELECT id,state,endAt,remaining,token,startAt,mode,intervalMs,roundId FROM timer")
+            it.execSQL("DROP TABLE timer")
+            it.execSQL("ALTER TABLE timer_v5 RENAME TO timer")
+            it.version=5
+        }
+        db=Store(context,name,emptySet()) { DeliveryTarget.LOCAL }
+        val migrated=db.timer()
+        assertTrue(migrated.noteIndex in 0 until RoundNotes.COUNT)
+        assertEquals(old.copy(noteIndex=migrated.noteIndex),migrated)
+        assertEquals(1L,db.pendingCount())
+        db.advanceTimer(old.token,old.end)
+        assertEquals(1L,db.timer().completedRounds)
+        assertEquals(old.roundId,db.batches().single().roundId)
+    }
     @Test fun presetIntervalSurvivesPauseResumeAndSeveralLoopBoundaries() {
         var now=1000L
         for(minutes in listOf(25,35,45)) {
@@ -210,7 +271,7 @@ class FocusSessionStoreTest {
             old.version=3
         }
         db=Store(context,name,emptySet()) { DeliveryTarget.LOCAL }
-        assertEquals(5,db.readableDatabase.version); assertEquals("IDLE",db.timer().state); assertTrue(db.timer().token>123)
+        assertEquals(6,db.readableDatabase.version); assertEquals("IDLE",db.timer().state); assertTrue(db.timer().token>123)
         assertEquals(0,count("latest").toInt()); assertEquals(listOf("history"),db.recent().map { it.body })
         assertEquals(DeliveryTarget.LOCAL,db.get(9001)!!.target); assertEquals("summary",db.get(9001)!!.message)
         assertEquals("FAILED",db.get(9002)!!.state); assertEquals("@error:ANALYSIS_INTERRUPTED",db.get(9002)!!.error)

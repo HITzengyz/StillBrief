@@ -10,6 +10,9 @@
     <string name="timer_start">开始专注</string>
     <string name="timer_resume">继续专注</string>
     <string name="timer_pause">暂停计时</string>
+    <string name="round_progress">第 %1$d 轮 · 已完成 %2$d 轮</string>
+    <string name="round_paused">第 %1$d 轮 · 已暂停</string>
+    <string name="round_last">上次完成 %1$d 轮</string>
     <string name="dim_start">暗屏专注</string>
     <string name="dim_enter">进入暗屏</string>
     <string name="dim_resume">暗屏继续</string>

@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 data class Batch(val id: Long, val state: String, val created: Long, val message: String, val error: String, val ids: String,val target: DeliveryTarget=DeliveryTarget.FEISHU,val roundId: Long=0,val roundStart: Long=0,val roundEnd: Long=0,val mode: FocusMode=FocusMode.SINGLE,val instantKey: String="")
-class Store(context: Context, databaseName: String = "inbox.db", private val legacyExcluded: Set<String> = Settings(context).excluded,private val targetProvider: ()->DeliveryTarget = { Settings(context).destination }) : SQLiteOpenHelper(context, databaseName, null, 5) {
+class Store(context: Context, databaseName: String = "inbox.db", private val legacyExcluded: Set<String> = Settings(context).excluded,private val targetProvider: ()->DeliveryTarget = { Settings(context).destination }) : SQLiteOpenHelper(context, databaseName, null, 6) {
     companion object { private val lock = Any() }
     private val appContext=context.applicationContext
     private val columns="id,nkey,pkg,app,title,body,at,kind,hidden,summary,sourceTime,ongoing,channelId"
@@ -17,7 +17,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         db.execSQL("CREATE INDEX notices_batch ON notices(batch)")
         db.execSQL("CREATE TABLE latest(nkey TEXT PRIMARY KEY, fingerprint TEXT NOT NULL)")
         db.execSQL("CREATE TABLE batches(id INTEGER PRIMARY KEY AUTOINCREMENT, state TEXT NOT NULL, created INTEGER NOT NULL, message TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', ids TEXT NOT NULL DEFAULT '', target TEXT NOT NULL DEFAULT 'FEISHU', roundId INTEGER NOT NULL DEFAULT 0, instantKey TEXT NOT NULL DEFAULT '')")
-        db.execSQL("CREATE TABLE timer(id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL, endAt INTEGER NOT NULL, remaining INTEGER NOT NULL, token INTEGER NOT NULL, startAt INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL DEFAULT 'SINGLE', intervalMs INTEGER NOT NULL DEFAULT 1500000, roundId INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE timer(id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL, endAt INTEGER NOT NULL, remaining INTEGER NOT NULL, token INTEGER NOT NULL, startAt INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL DEFAULT 'SINGLE', intervalMs INTEGER NOT NULL DEFAULT 1500000, roundId INTEGER NOT NULL DEFAULT 0, completedRounds INTEGER NOT NULL DEFAULT 0, noteIndex INTEGER NOT NULL DEFAULT -1)")
         db.execSQL("INSERT INTO timer(id,state,endAt,remaining,token) VALUES(1,'IDLE',0,0,0)")
         createRounds(db)
         createFilters(db)
@@ -35,7 +35,12 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         db.execSQL("CREATE TABLE code_notifications(nkey TEXT PRIMARY KEY,batchId INTEGER NOT NULL)")
     }
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        check(old in 1..4 && new==5) { "Unsupported database migration" }
+        check(old in 1..5 && new==6) { "Unsupported database migration" }
+        // Empty rounds are pruned, so older versions cannot reconstruct a session count.
+        db.execSQL("ALTER TABLE timer ADD COLUMN completedRounds INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE timer ADD COLUMN noteIndex INTEGER NOT NULL DEFAULT -1")
+        if(old>=4) db.execSQL("UPDATE timer SET noteIndex=? WHERE state!='IDLE'",arrayOf(RoundNotes.next(-1)))
+        if(old==5) return
         db.execSQL("ALTER TABLE batches ADD COLUMN instantKey TEXT NOT NULL DEFAULT ''")
         createCodeNotifications(db)
         if(old==4) return
@@ -213,9 +218,10 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.beginTransaction()
         try { writableDatabase.execSQL("DELETE FROM code_notifications"); writableDatabase.execSQL("DELETE FROM notices"); writableDatabase.execSQL("DELETE FROM latest"); writableDatabase.execSQL("DELETE FROM batches"); writableDatabase.execSQL("DELETE FROM focus_rounds WHERE id<>(SELECT roundId FROM timer WHERE id=1)"); writableDatabase.setTransactionSuccessful() } finally { writableDatabase.endTransaction() }; true
     }
-    data class Timer(val state: String,val end: Long,val remaining: Long,val token: Long,val start: Long=0,val mode: FocusMode=FocusMode.SINGLE,val interval: Long=1500000,val roundId: Long=0)
-    fun timer(): Timer = readableDatabase.rawQuery("SELECT state,endAt,remaining,token,startAt,mode,intervalMs,roundId FROM timer WHERE id=1",null).use { it.moveToFirst(); Timer(it.getString(0),it.getLong(1),it.getLong(2),it.getLong(3),it.getLong(4),FocusMode.fromStored(it.getString(5)),it.getLong(6),it.getLong(7)) }
-    private fun writeTimer(t: Timer) { writableDatabase.execSQL("UPDATE timer SET state=?,endAt=?,remaining=?,token=?,startAt=?,mode=?,intervalMs=?,roundId=? WHERE id=1",arrayOf(t.state,t.end,t.remaining,t.token,t.start,t.mode.name,t.interval,t.roundId)) }
+    data class Timer(val state: String,val end: Long,val remaining: Long,val token: Long,val start: Long=0,val mode: FocusMode=FocusMode.SINGLE,val interval: Long=1500000,val roundId: Long=0,
+        val completedRounds: Long=0,val noteIndex: Int=-1)
+    fun timer(): Timer = readableDatabase.rawQuery("SELECT state,endAt,remaining,token,startAt,mode,intervalMs,roundId,completedRounds,noteIndex FROM timer WHERE id=1",null).use { it.moveToFirst(); Timer(it.getString(0),it.getLong(1),it.getLong(2),it.getLong(3),it.getLong(4),FocusMode.fromStored(it.getString(5)),it.getLong(6),it.getLong(7),it.getLong(8),it.getInt(9)) }
+    private fun writeTimer(t: Timer) { writableDatabase.execSQL("UPDATE timer SET state=?,endAt=?,remaining=?,token=?,startAt=?,mode=?,intervalMs=?,roundId=?,completedRounds=?,noteIndex=? WHERE id=1",arrayOf(t.state,t.end,t.remaining,t.token,t.start,t.mode.name,t.interval,t.roundId,t.completedRounds,t.noteIndex)) }
     private fun nextToken(t: Timer,now: Long)=maxOf(now,t.token+1)
     private fun newRound(start: Long,end: Long,mode: FocusMode,interval: Long): Long = writableDatabase.insertOrThrow("focus_rounds",null,ContentValues().apply { put("startAt",start); put("endAt",end); put("mode",mode.name); put("intervalMs",interval) })
     private fun <T> transaction(action: ()->T): T = synchronized(lock) {
@@ -236,7 +242,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.execSQL("DELETE FROM latest")
         val duration=minutes*60_000L
         val round=newRound(now,now+duration,mode,duration)
-        val started=Timer("RUNNING",now+duration,duration,nextToken(t,now),now,mode,duration,round)
+        val started=Timer("RUNNING",now+duration,duration,nextToken(t,now),now,mode,duration,round,noteIndex=RoundNotes.next(t.noteIndex))
         writeTimer(started); started
     }
     /** Change how this round ends without resetting its clock or moving its notices. */
@@ -278,14 +284,16 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         val t=timer()
         if(t.state!="RUNNING" || t.end>now) return false
         closeRound(t,t.end)
-        if(t.mode==FocusMode.SINGLE) writeTimer(t.copy(state="IDLE",end=0,remaining=0,token=nextToken(t,now),start=0,roundId=0))
+        if(t.mode==FocusMode.SINGLE) writeTimer(t.copy(state="IDLE",end=0,remaining=0,token=nextToken(t,now),start=0,roundId=0,completedRounds=t.completedRounds+1))
         else {
             // All skipped windows are empty: capture and closing share this transaction lock.
             val interval=t.interval.coerceAtLeast(60_000L)
-            val start=t.end+((now-t.end)/interval)*interval
+            val skipped=(now-t.end)/interval
+            val start=t.end+skipped*interval
             val end=start+interval
             val round=newRound(start,end,t.mode,interval)
-            writeTimer(Timer("RUNNING",end,end-now,nextToken(t,now),start,t.mode,interval,round))
+            writeTimer(Timer("RUNNING",end,end-now,nextToken(t,now),start,t.mode,interval,round,
+                completedRounds=t.completedRounds+1+skipped,noteIndex=RoundNotes.next(t.noteIndex)))
         }
         return true
     }

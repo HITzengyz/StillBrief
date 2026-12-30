@@ -42,6 +42,17 @@ class DimFocusDialog(base: Context, val session: Session) :
     }
 
     private val screen = LinearLayout(context)
+    private val display = object : LinearLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            // Reserve room for movement before laying out the captions, or the padding clips them.
+            val x = MeasureSpec.getSize(widthMeasureSpec) / 8
+            val y = ((MeasureSpec.getSize(heightMeasureSpec) - dp(174)) / 2).coerceAtLeast(0)
+            setPadding(x, y, x, y)
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+    private val progress = caption(R.id.round_progress, 14)
+    private val note = caption(R.id.round_note, 16)
     private val clock = CountdownTextView(context)
     private val controls = LinearLayout(context)
     private val toggle = Button(context)
@@ -53,6 +64,16 @@ class DimFocusDialog(base: Context, val session: Session) :
         } else setControls(false)
     }
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
+
+    private fun caption(viewId: Int, size: Int) = TextView(context).apply {
+        id = viewId
+        gravity = Gravity.CENTER
+        maxLines = 1
+        setTextColor(0xff8c9cb2.toInt())
+        UiStyle.text(this, 400)
+        setAutoSizeTextTypeUniformWithConfiguration(10, size, 1, TypedValue.COMPLEX_UNIT_SP)
+        visibility = View.INVISIBLE
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,18 +107,24 @@ class DimFocusDialog(base: Context, val session: Session) :
                 setAutoSizeTextTypeUniformWithConfiguration(16, 84, 2, TypedValue.COMPLEX_UNIT_SP)
             else setAutoSizeTextTypeUniformWithConfiguration(12, 24, 1, TypedValue.COMPLEX_UNIT_SP)
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                // Padding bounds the maximum displacement, even on a small landscape display.
-                setPadding(width / 8, height / 4, width / 8, height / 4)
                 if (width > 0 && !session.finished && session.processingSince == null) {
                     val line = (width - paddingLeft - paddingRight).toFloat()
                     paint.shader = LinearGradient(line * .12f, 0f, line * .88f, 0f,
                         intArrayOf(0xff6edcff.toInt(), 0xff50aeff.toInt(), 0xff7d98ff.toInt()),
                         null, Shader.TileMode.CLAMP)
                 }
+            }
+        }
+        display.apply {
+            orientation = LinearLayout.VERTICAL
+            addView(progress, LinearLayout.LayoutParams(-1, dp(30)))
+            addView(clock, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(note, LinearLayout.LayoutParams(-1, dp(30)))
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 positionClock(animate = false)
             }
         }
-        screen.addView(clock, LinearLayout.LayoutParams(-1, 0, 1f))
+        screen.addView(display, LinearLayout.LayoutParams(-1, 0, 1f))
         controls.apply {
             id = R.id.dim_controls
             orientation = LinearLayout.VERTICAL
@@ -171,7 +198,7 @@ class DimFocusDialog(base: Context, val session: Session) :
         session.controlsVisible = visible
         // Keep the controls' measured space so showing them never resizes the digits.
         controls.visibility = if (visible) View.VISIBLE else View.INVISIBLE
-        clock.visibility = if (visible || !session.hidden) View.VISIBLE else View.INVISIBLE
+        display.visibility = if (visible || !session.hidden) View.VISIBLE else View.INVISIBLE
         if (!visible && session.hidden) clock.settle()
         window!!.attributes = window!!.attributes.apply {
             screenBrightness = when {
@@ -206,15 +233,15 @@ class DimFocusDialog(base: Context, val session: Session) :
             val center = steps / 2
             return (center - (minute.coerceAtLeast(0L) * stride + center) % steps) / center.toFloat()
         }
-        val x = clock.paddingLeft * offset(19, 7)
-        val y = clock.paddingTop * offset(17, 8) + if (session.controlsVisible) 0f else controls.measuredHeight / 2f
-        clock.animate().cancel()
+        val x = display.paddingLeft * offset(19, 7)
+        val y = minOf(display.paddingTop, display.height / 4) * offset(17, 8) + if (session.controlsVisible) 0f else controls.measuredHeight / 2f
+        display.animate().cancel()
         if (animate && clock.isShown && clock.hasWindowFocus() && ValueAnimator.areAnimatorsEnabled()) {
-            clock.animate().translationX(x).translationY(y).setDuration(if (minute > 0) 880L else 360L)
+            display.animate().translationX(x).translationY(y).setDuration(if (minute > 0) 880L else 360L)
                 .setInterpolator(UiMotion.ease).start()
         } else {
-            clock.translationX = x
-            clock.translationY = y
+            display.translationX = x
+            display.translationY = y
         }
     }
 
@@ -226,12 +253,21 @@ class DimFocusDialog(base: Context, val session: Session) :
         }
         val text = if (timer.state == "RUNNING") {
             session.roundId = timer.roundId
+            progress.visibility = if (timer.mode == FocusMode.LOOP) View.VISIBLE else View.INVISIBLE
+            if (progress.visibility == View.VISIBLE && progress.tag != timer.completedRounds) {
+                progress.text = timer.roundProgress(context.resources)
+                progress.tag = timer.completedRounds
+            }
+            note.visibility = View.VISIBLE
+            RoundNotes.bind(note, timer)
             WidgetState.time(timer.end - System.currentTimeMillis())
         } else {
             // A single timer can finish before WorkManager sends its summary. Only hold for this round.
             val now = SystemClock.elapsedRealtime()
             val since = session.processingSince ?: now.also {
                 session.processingSince = it
+                progress.visibility = View.INVISIBLE
+                note.visibility = View.INVISIBLE
                 clock.paint.shader = null
                 clock.settle()
                 clock.setAutoSizeTextTypeUniformWithConfiguration(12, 24, 1, TypedValue.COMPLEX_UNIT_SP)
@@ -257,7 +293,7 @@ class DimFocusDialog(base: Context, val session: Session) :
         screen.contentDescription = context.getString(R.string.dim_return)
         clock.setAutoSizeTextTypeUniformWithConfiguration(12, 24, 1, TypedValue.COMPLEX_UNIT_SP)
         clock.setText(R.string.dim_finished)
-        clock.postDelayed({ clock.visibility = View.INVISIBLE }, CONTROLS_MS.toLong())
+        display.postDelayed({ display.visibility = View.INVISIBLE }, CONTROLS_MS.toLong())
     }
 
     fun releaseScreen() {
@@ -267,7 +303,7 @@ class DimFocusDialog(base: Context, val session: Session) :
     override fun onStop() {
         screen.removeCallbacks(hideControls)
         controls.animate().cancel()
-        clock.animate().cancel()
+        display.animate().cancel()
         clock.settle()
         releaseScreen()
         super.onStop()
