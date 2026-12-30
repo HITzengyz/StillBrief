@@ -7,7 +7,7 @@ import kotlin.random.Random
 
 /** The timer stores just the line number. Both languages use the same order. */
 internal object RoundNotes {
-    const val COUNT = 800
+    const val COUNT = 865
 
     fun next(previous: Int): Int {
         if (previous !in 0 until COUNT) return Random.nextInt(COUNT)
