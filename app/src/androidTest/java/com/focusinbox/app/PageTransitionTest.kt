@@ -2,11 +2,13 @@ package com.focusinbox.app
 
 import android.content.Intent
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -41,6 +43,76 @@ class PageTransitionTest {
         while(!condition() && SystemClock.uptimeMillis()<deadline) SystemClock.sleep(25)
         assertTrue("UI did not settle",condition())
     }
+    @Test fun slidingTheLensOnlySwitchesPagesOnReleaseAndCancelKeepsTheCurrentPage() {
+        val nav=activity.findViewById<ViewGroup>(R.id.page_navigation)
+        val host=activity.findViewById<FrameLayout>(R.id.page_host)
+        await { onMain { nav.isLaidOut && nav.getChildAt(0).isSelected } }
+        onMain {
+            val first=host.getChildAt(0)
+            val time=SystemClock.uptimeMillis()
+            fun send(action: Int,index: Int) {
+                val tab=nav.getChildAt(index)
+                val event=MotionEvent.obtain(time,SystemClock.uptimeMillis(),action,
+                    (tab.left+tab.right)/2f,nav.height/2f,0)
+                try { nav.dispatchTouchEvent(event) } finally { event.recycle() }
+            }
+            for(end in listOf(MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_UP)) {
+                send(MotionEvent.ACTION_DOWN,0)
+                send(MotionEvent.ACTION_MOVE,1)
+                send(MotionEvent.ACTION_MOVE,2)
+                assertTrue(nav.getChildAt(0).isSelected)
+                assertSame(first,host.getChildAt(0))
+                assertEquals(1,host.childCount)
+                send(end,2)
+                if(end==MotionEvent.ACTION_CANCEL) {
+                    assertTrue(nav.getChildAt(0).isSelected)
+                    assertEquals(1,host.childCount)
+                }
+            }
+            assertTrue(nav.getChildAt(2).isSelected)
+            assertFalse(nav.getChildAt(0).isSelected)
+        }
+        await { onMain { host.childCount==1 && views(host).any { it is EditText } } }
+    }
+    @Test fun lastSettingScrollsClearOfSaveAndFloatingBar() {
+        val nav=activity.findViewById<ViewGroup>(R.id.page_navigation)
+        val host=activity.findViewById<FrameLayout>(R.id.page_host)
+        onMain { nav.getChildAt(2).performClick() }
+        await { onMain { host.childCount==1 && views(host).any { it is EditText && it.isLaidOut } } }
+        onMain {
+            val scroll=views(host).filterIsInstance<ScrollView>().first()
+            val column=scroll.getChildAt(0) as ViewGroup
+            val last=column.getChildAt(column.childCount-1)
+            val save=views(activity.window.decorView).filterIsInstance<Button>()
+                .first { it.text==activity.getString(R.string.save_settings) }
+            scroll.scrollTo(0, column.height)
+            fun top(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[1]
+            assertTrue("Last setting must be usable",top(last)+last.height<=top(save))
+            assertTrue("Save must clear navigation",top(save)+save.height<=top(nav))
+        }
+    }
+    @Test fun historySwitchKeepsItsHeadingAndDoesNotReplaceThePage() {
+        val nav=activity.findViewById<ViewGroup>(R.id.page_navigation)
+        val host=activity.findViewById<FrameLayout>(R.id.page_host)
+        onMain { nav.getChildAt(1).performClick() }
+        await { onMain { host.childCount==1 && host.getChildAt(0).isLaidOut } }
+        onMain {
+            val page=host.getChildAt(0)
+            val headers=listOf(R.string.design_summaries,R.string.design_notifications).map { title ->
+                views(host).filterIsInstance<Button>().first { it.text==activity.getString(title) }
+            }
+            for(index in listOf(1,0,1)) {
+                headers[index].performClick()
+                assertSame(page,host.getChildAt(0))
+                assertEquals(1,host.childCount)
+                assertTrue(headers[index].isAttachedToWindow)
+                assertTrue(headers[index].isSelected)
+                assertFalse(headers[1-index].isSelected)
+                assertTrue(nav.getChildAt(1).isSelected)
+            }
+        }
+    }
+
     @Test fun rapidTabsKeepLatestSettingsDraftAndStationaryChrome() {
         val prefs=instrumentation.targetContext.getSharedPreferences("settings",0)
         val before=prefs.all.toMap()
@@ -81,6 +153,7 @@ class PageTransitionTest {
             instrumentation.callActivityOnPause(activity)
             assertEquals(1,host.childCount); assertEquals(1f,host.getChildAt(0).alpha,0f)
             assertEquals(0f,host.getChildAt(0).translationX,0f)
+            assertEquals(0f,host.getChildAt(0).translationY,0f)
             instrumentation.callActivityOnResume(activity)
             (nav.getChildAt(2) as Button).performClick()
             activity.finish()
@@ -93,6 +166,7 @@ class PageTransitionTest {
     @Test fun disabledAnimationReplacesImmediatelyWithoutLeavingOldContent() {
         onMain {
             val host=FrameLayout(activity)
+            host.layout(0,0,360,720)
             val transition=PageTransition(host) { false }
             val first=Button(activity); val latest=Button(activity)
             transition.replace(first,false)

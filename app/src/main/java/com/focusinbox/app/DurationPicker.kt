@@ -36,7 +36,7 @@ class DurationPicker(baseContext: Context,initialMinutes: Int,private val headin
     }
     private fun shape(color: Int,radius: Int)=GradientDrawable().apply { setColor(color); cornerRadius=dp(radius).toFloat() }
     private fun action(text: String,primary: Boolean=false)=Button(context).apply {
-        this.text=text; isAllCaps=false; textSize=15f; UiStyle.text(this,500,numbers=true); stateListAnimator=null; elevation=0f
+        this.text=text; isAllCaps=false; textSize=15f; UiStyle.text(this,500,numbers=true); UiMotion.press(this,if(primary) 0.978f else 0.94f); elevation=0f
         minimumHeight=dp(52); minWidth=0; setPadding(dp(12),dp(10),dp(12),dp(10))
         background=if(primary) UiStyle.primary(context) else shape(palette.control,14)
         setTextColor(if(primary) palette.onAccent else accent)

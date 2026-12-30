@@ -12,12 +12,14 @@
         <item name="android:windowBackground">@drawable/mint_dialog_background</item>
         <item name="android:windowMinWidthMajor">90%</item>
         <item name="android:windowMinWidthMinor">90%</item>
+        <item name="android:windowAnimationStyle">@style/SbDialogMotion</item>
         <item name="android:backgroundDimAmount">0.28</item>
         <item name="android:buttonBarPositiveButtonStyle">@style/MintDialogPositiveButton</item>
         <item name="android:buttonBarNegativeButtonStyle">@style/MintDialogButton</item>
         <item name="android:buttonBarNeutralButtonStyle">@style/MintDialogButton</item>
     </style>
     <style name="DurationSheetTheme" parent="android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/SbSheetMotion</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">@color/sb_accent</item>
         <item name="android:colorControlNormal">@color/sb_secondary</item>

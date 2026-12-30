@@ -35,8 +35,8 @@ class CountdownTextView @JvmOverloads constructor(context: Context,attrs: Attrib
         previous=old
         fraction=0f
         animator=ValueAnimator.ofFloat(0f,1f).apply {
-            duration=160
-            interpolator=UiMotion.ease
+            duration=180
+            interpolator=UiMotion.roll
             addUpdateListener { fraction=it.animatedValue as Float; invalidate() }
             addListener(object: AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {

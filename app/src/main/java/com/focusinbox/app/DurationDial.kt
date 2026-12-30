@@ -69,8 +69,8 @@ class DurationDial(baseContext: Context): View(Appearance.wrap(baseContext)) {
         setMinutes(value)
         if(!isLaidOut || from==pointerAngle || !ValueAnimator.areAnimatorsEnabled()) return
         presetMotion=ValueAnimator.ofFloat(from,pointerAngle).apply {
-            interpolator=UiMotion.ease
-            duration=260
+            interpolator=UiMotion.glide
+            duration=170L+(kotlin.math.abs(pointerAngle-from)*0.55f).toLong()
             addUpdateListener { pointerAngle=it.animatedValue as Float; invalidate() }
             start()
         }

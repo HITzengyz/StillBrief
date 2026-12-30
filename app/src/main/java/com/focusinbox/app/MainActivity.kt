@@ -1,5 +1,7 @@
 package com.focusinbox.app
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.content.res.Configuration
@@ -18,6 +20,7 @@ import android.content.Intent
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RotateDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -50,7 +53,7 @@ class MainActivity : Activity() {
     private val dialogs=mutableSetOf<Dialog>()
     override fun getResources(): Resources = uiResources ?: super.getResources()
     override fun getAssets(): AssetManager = uiResources?.assets ?: super.getAssets()
-    private lateinit var pageHost: FrameLayout
+    private lateinit var pageHost: GlassPageHost
     private lateinit var pageActions: LinearLayout
     private lateinit var pageTransition: PageTransition
     private lateinit var navigation: FocusNavigation
@@ -121,6 +124,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         dimFocus?.releaseScreen()
         navigation.settle(); focusProgress?.settle()
+        UiMotion.revealActions(headerActions,false); UiMotion.revealActions(pageActions,false)
         clock?.settle(); apiKeyField?.conceal(); resumed=false; handler.removeCallbacks(tick)
         UiMotion.settle(content); pageTransition.finish(); FocusWidgets.refresh(this); super.onPause()
     }
@@ -134,17 +138,17 @@ class MainActivity : Activity() {
     }
     private fun button(text: String,parent: LinearLayout=content,primary: Boolean=false,action: ()->Unit): Button = Button(this).also {
         it.text=text; it.isAllCaps=false; it.textSize=15f; UiStyle.text(it,500); it.setTextColor(if(primary) palette.onAccent else accent)
-        it.stateListAnimator=null; it.elevation=0f; it.minimumHeight=dp(54); it.setPadding(dp(12),dp(10),dp(12),dp(10))
+        UiMotion.press(it); it.elevation=0f; it.minimumHeight=dp(54); it.setPadding(dp(12),dp(10),dp(12),dp(10))
         it.background=if(primary) UiStyle.primary(this) else {
             val shape=GradientDrawable().apply { setColor(palette.control); cornerRadius=dp(14).toFloat() }
             android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(palette.ripple),shape,null)
         }
         parent.addView(it,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(5) }); it.setOnClickListener { action() }
     }
-    private fun card(): LinearLayout = LinearLayout(this).also {
+    private fun card(parent: LinearLayout=content): LinearLayout = LinearLayout(this).also {
         it.orientation=LinearLayout.VERTICAL; it.setPadding(dp(18),dp(14),dp(18),dp(14))
         it.background=GradientDrawable().apply { setColor(palette.surface); cornerRadius=dp(20).toFloat() }
-        content.addView(it,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(14); bottomMargin=dp(6) })
+        parent.addView(it,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(14); bottomMargin=dp(6) })
     }
     private fun createChrome() {
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(palette.background) }
@@ -160,13 +164,11 @@ class MainActivity : Activity() {
         headerActions=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
         top.addView(headerActions,LinearLayout.LayoutParams(-2,-2))
         root.addView(top)
-        pageHost=FrameLayout(this).apply { id=R.id.page_host }
-        root.addView(pageHost,LinearLayout.LayoutParams(-1,0,1f))
+        pageHost=GlassPageHost(this).apply { id=R.id.page_host }
+        root.addView(pageHost.withDock(),LinearLayout.LayoutParams(-1,0,1f))
+        pageActions=pageHost.actions
+        navigation=pageHost.bar.apply { onTab=::show }
         pageTransition=PageTransition(pageHost)
-        pageActions=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(20),0,dp(20),dp(8)); visibility=View.GONE }
-        root.addView(pageActions,LinearLayout.LayoutParams(-1,-2))
-        navigation=FocusNavigation(this).apply { onTab=::show }
-        root.addView(navigation)
         setContentView(root)
     }
     private fun show(which: Int) {
@@ -180,7 +182,7 @@ class MainActivity : Activity() {
         captureForm=null; localStatusView=null
         pageActions.removeAllViews(); pageActions.visibility=View.GONE
         page=which; nextCheck=null; lastSummary=null; focusProgress=null; focusAlerts=null; clock=null; status=null; roundNote=null; pending=null; startButton=null; pauseButton=null; restButton=null; analyzeButton=null; modeButton=null
-        val scroll=ScrollView(this).apply { isVerticalScrollBarEnabled=false }; pageScroll=scroll
+        val scroll=pageHost.newScroll(); pageScroll=scroll
         val generation=uiGeneration
         val restoreY=scrollPositions[which] ?: 0
         if(restoreY>0) scroll.addOnLayoutChangeListener(object: View.OnLayoutChangeListener {
@@ -194,12 +196,15 @@ class MainActivity : Activity() {
         headerActions.removeAllViews()
         navigation.select(which.coerceAtMost(2),resumed)
         when(which) { 0 -> home(); 1 -> history(); 2 -> preferences(); 3 -> filtersPage(); 4 -> backgroundPage(); 5 -> localNotificationPage() }
+        val changing=resumed && previous!=which
         val direction=when {
-            previous>=3 && which==2 -> PageTransition.Direction.BACK
-            which>=3 && previous!=which -> PageTransition.Direction.FORWARD
+            which<previous -> PageTransition.Direction.BACK
+            which>previous -> PageTransition.Direction.FORWARD
             else -> PageTransition.Direction.NONE
         }
-        pageTransition.replace(scroll,resumed && previous!=which,direction)
+        pageTransition.replace(scroll,changing,direction)
+        UiMotion.revealActions(headerActions,changing)
+        UiMotion.revealActions(pageActions,changing)
     }
     private fun row(parent: LinearLayout=content): LinearLayout = LinearLayout(this).also {
         it.gravity=Gravity.CENTER_VERTICAL; parent.addView(it,LinearLayout.LayoutParams(-1,-2))
@@ -236,13 +241,15 @@ class MainActivity : Activity() {
             setPadding(dp(13),0,dp(7),0); minWidth=0
         }
         val dial=FrameLayout(this)
-        content.addView(dial,LinearLayout.LayoutParams(-1,dp(302)).apply { topMargin=dp(12) })
+        // Leave room for the running controls above the floating bar on shorter screens.
+        val dialHeight=(resources.configuration.screenHeightDp-392).coerceIn(272,302)
+        content.addView(dial,LinearLayout.LayoutParams(-1,dp(dialHeight)).apply { topMargin=dp(if(dialHeight<302) 4 else 12) })
         focusProgress=FocusProgressView(this).also { dial.addView(it,FrameLayout.LayoutParams(-1,-1)) }
         val center=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER; setPadding(dp(32),0,dp(32),0) }
         dial.addView(center,FrameLayout.LayoutParams(-1,-1))
         status=label("",14f,parent=center).apply {
             id=R.id.round_progress; gravity=Gravity.CENTER; setTextColor(palette.secondary)
-            layoutParams=LinearLayout.LayoutParams(dp(198),dp(48)); maxLines=1
+            layoutParams=LinearLayout.LayoutParams(dp(dialHeight/2),dp(48)); maxLines=1
             setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         clock=CountdownTextView(this).apply {
@@ -267,7 +274,8 @@ class MainActivity : Activity() {
         val primary=row().apply { isBaselineAligned=false; gravity=Gravity.TOP; setPadding(0,dp(5),0,0) }
         fun changeTimer(action: ()->Unit) {
             action()
-            update(animateClock=false)
+            // The primary buttons exchange places in the same slot. Only the rows below need to move.
+            UiMotion.changeLayout(content,fixed=primary) { update(animateClock=false) }
             focusProgress?.respond()
         }
         startButton=button(tr(R.string.timer_start),primary,primary=true) { changeTimer { TimerEngine.start(this) } }
@@ -285,11 +293,12 @@ class MainActivity : Activity() {
         }.apply {
             id=R.id.dim_focus
             layoutParams=LinearLayout.LayoutParams(0,-1,1f).apply { marginStart=dp(10) }
-            minimumHeight=dp(56); setPadding(dp(6),dp(10),dp(6),dp(10))
+            minimumHeight=dp(56); setPadding(dp(5),dp(10),dp(5),dp(10))
+            if(resources.configuration.run { screenWidthDp-54 < 260*fontScale }) textSize=13f
             background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(palette.ripple),
                 GradientDrawable().apply { setColor(palette.selected); cornerRadius=dp(28).toFloat() },null)
         }
-        restButton=quietAction(tr(R.string.design_end),icon="") { TimerEngine.rest(this); show(0); toast(tr(R.string.batch_started)) }.apply {
+        restButton=quietAction(tr(R.string.design_end),icon="") { changeTimer { TimerEngine.rest(this) }; toast(tr(R.string.batch_started)) }.apply {
             gravity=Gravity.CENTER; setTextColor(palette.secondary); contentDescription=tr(R.string.timer_rest)
             setCompoundDrawables(null,null,null,null)
         }
@@ -309,7 +318,7 @@ class MainActivity : Activity() {
         pending=statistic(R.string.design_round_notices,0.82f)
         nextCheck=statistic(R.string.design_next_check_label,1.12f)
         analyzeButton=quietAction(tr(R.string.design_analyze),if(stackAction) info else stats,"arrow") {
-            BatchEngine.trigger(this); show(0); toast(tr(R.string.analysis_started))
+            changeTimer { BatchEngine.trigger(this) }; toast(tr(R.string.analysis_started))
         }.apply {
             if(!stackAction) layoutParams=LinearLayout.LayoutParams(0,-2,1.05f)
             minWidth=0; setPadding(0,0,0,0)
@@ -449,26 +458,59 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.TRANSPARENT); setOnClickListener { show(1) }
         },LinearLayout.LayoutParams(dp(48),dp(48)))
         val tabs=row()
+        val marker=View(this).apply {
+            background=GradientDrawable().apply { setColor(accent); cornerRadius=dp(2).toFloat() }
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        content.addView(marker,LinearLayout.LayoutParams(dp(22),dp(3)).apply { topMargin=-dp(3) })
+        val section=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        content.addView(section,LinearLayout.LayoutParams(-1,-2))
+        var previousX: Float?=null
+        tabs.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
+            val x=tabs.getChildAt(historyTab).let { (it.left+it.right-dp(22))/2f }
+            if(previousX!=x) {
+                marker.animate().cancel()
+                if(previousX!=null && ValueAnimator.areAnimatorsEnabled())
+                    marker.animate().translationX(x).setDuration(210).setInterpolator(UiMotion.glide).start()
+                else marker.translationX=x
+                previousX=x
+            }
+        }
+        fun showSection(animate: Boolean) {
+            for(i in 0 until tabs.childCount) {
+                val tab=tabs.getChildAt(i) as Button
+                tab.isSelected=historyTab==i
+                tab.setTextColor(if(tab.isSelected) ink else palette.secondary)
+                UiStyle.text(tab,if(tab.isSelected) 600 else 400)
+            }
+            section.removeAllViews()
+            historyRows(section)
+            tabs.requestLayout()
+            section.animate().cancel()
+            if(animate && ValueAnimator.areAnimatorsEnabled()) {
+                section.alpha=0.45f
+                section.translationX=if(historyTab==0) -dp(12).toFloat() else dp(12).toFloat()
+                section.animate().alpha(1f).translationX(0f).setDuration(190).setInterpolator(UiMotion.ease).start()
+            } else {
+                section.alpha=1f; section.translationX=0f
+            }
+        }
         listOf(R.string.design_summaries,R.string.design_notifications).forEachIndexed { index,title ->
-            button(tr(title),tabs) { if(historyTab!=index) { historyTab=index; show(1) } }.apply {
-                isSelected=historyTab==index
+            button(tr(title),tabs) { if(historyTab!=index) { historyTab=index; showSection(true) } }.apply {
                 background=null; textSize=17f; minWidth=dp(48); minimumHeight=dp(48)
                 setPadding(dp(3),dp(6),dp(3),dp(8))
-                setTextColor(if(isSelected) ink else palette.secondary)
-                UiStyle.text(this,if(isSelected) 600 else 400)
-                if(isSelected) {
-                    foregroundGravity=Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                    foreground=GradientDrawable().apply { setColor(accent); setSize(dp(22),dp(3)); cornerRadius=dp(2).toFloat() }
-                }
                 layoutParams=LinearLayout.LayoutParams(-2,-2).apply { marginEnd=dp(20) }
             }
         }
+        showSection(false)
+    }
+    private fun historyRows(section: LinearLayout) {
         Store(this).use { db ->
             val batches=db.batches()
             if(historyTab==0) {
-            if(batches.isEmpty()) label(tr(R.string.history_empty),13f)
+            if(batches.isEmpty()) label(tr(R.string.history_empty),13f,parent=section)
             batches.forEach { b ->
-                val c=card()
+                val c=card(section)
                 if(b.message.isNotBlank()) label(b.message,17f,parent=c).apply {
                     setTextIsSelectable(true); setLineSpacing(dp(3).toFloat(),1f)
                 }
@@ -492,9 +534,9 @@ class MainActivity : Activity() {
             }
             } else {
                 val notices=db.recent()
-                if(notices.isEmpty()) label(tr(R.string.design_no_notifications),14f)
+                if(notices.isEmpty()) label(tr(R.string.design_no_notifications),14f,parent=section)
                 else {
-                    val list=card().apply { setPadding(dp(16),dp(2),dp(12),dp(4)) }
+                    val list=card(section).apply { setPadding(dp(16),dp(2),dp(12),dp(4)) }
                     notices.forEachIndexed { i,n ->
                         if(i>0) divider(list,0)
                         noticeRow(list,n,false)
@@ -633,12 +675,29 @@ class MainActivity : Activity() {
             }
         }
         val advanced=LinearLayout(this).apply { id=R.id.advanced_fields; orientation=LinearLayout.VERTICAL; visibility=if(retainedForm?.expanded==true) View.VISIBLE else View.GONE }
-        val toggle=quietAction(if(advanced.visibility==View.VISIBLE) tr(R.string.advanced_collapse) else tr(R.string.advanced_expand),icon="down") {}.apply { id=R.id.advanced_toggle }
+        fun toggleAction()=tr(if(advanced.visibility==View.VISIBLE) R.string.advanced_collapse else R.string.advanced_expand)
+        val toggle=quietAction(tr(R.string.advanced_title),icon="down") {}.apply {
+            id=R.id.advanced_toggle
+            contentDescription=toggleAction()
+        }
+        val chevron=RotateDrawable().apply {
+            drawable=toggle.compoundDrawables[2]
+            toDegrees=180f
+            level=if(advanced.visibility==View.VISIBLE) 10000 else 0
+        }
+        toggle.setCompoundDrawablesWithIntrinsicBounds(null,null,chevron,null)
+        val turn=ObjectAnimator.ofInt(chevron,"level",0,10000).apply { duration=220; interpolator=UiMotion.glide }
         toggle.setOnClickListener {
             UiMotion.changeLayout(content) {
                 advanced.visibility=if(advanced.visibility==View.GONE) View.VISIBLE else View.GONE
-                toggle.text=tr(if(advanced.visibility==View.VISIBLE) R.string.advanced_collapse else R.string.advanced_expand)
+                toggle.contentDescription=toggleAction()
             }
+            turn.cancel()
+            val end=if(advanced.visibility==View.VISIBLE) 10000 else 0
+            if(ValueAnimator.areAnimatorsEnabled()) {
+                turn.setIntValues(chevron.level,end)
+                turn.start()
+            } else chevron.level=end
         }
         content.addView(advanced)
         label(tr(R.string.advanced_help),12f,parent=advanced)
@@ -684,12 +743,14 @@ class MainActivity : Activity() {
                     hook.setText(secret { settings.webhook }); sign.setText(secret { settings.signingKey }); remoteLoaded=true
                     if(keyError) { keyNotice.text=tr(R.string.key_unreadable); keyNotice.visibility=View.VISIBLE }
                 }
-                remoteArea.visibility=if(selectedTarget==DeliveryTarget.FEISHU) View.VISIBLE else View.GONE
-                signingArea.visibility=remoteArea.visibility
-                localArea.visibility=if(selectedTarget==DeliveryTarget.LOCAL) View.VISIBLE else View.GONE
-                targetHint.text=tr(R.string.delivery_form_hint,targetName(selectedTarget),targetName(settings.destination))
-                targetHint.visibility=if(selectedTarget==settings.destination) View.GONE else View.VISIBLE
-                refreshLocalStatus()
+                UiMotion.changeLayout(content) {
+                    remoteArea.visibility=if(selectedTarget==DeliveryTarget.FEISHU) View.VISIBLE else View.GONE
+                    signingArea.visibility=remoteArea.visibility
+                    localArea.visibility=if(selectedTarget==DeliveryTarget.LOCAL) View.VISIBLE else View.GONE
+                    targetHint.text=tr(R.string.delivery_form_hint,targetName(selectedTarget),targetName(settings.destination))
+                    targetHint.visibility=if(selectedTarget==settings.destination) View.GONE else View.VISIBLE
+                    refreshLocalStatus()
+                }
             }
         }
         captureForm={

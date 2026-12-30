@@ -134,6 +134,7 @@
     <string name="consent_required">请先确认云端发送说明</string>
     <string name="basic_saved">%1$s基础设置已保存，高级配置保持不变</string>
     <string name="key_save_failed">密钥保存失败，云端分析已关闭</string>
+    <string name="advanced_title">高级设置</string>
     <string name="advanced_expand">高级设置 · 展开</string>
     <string name="advanced_collapse">高级设置 · 收起</string>
     <string name="advanced_help">高级配置独立保存，不会切换当前AI或提醒方式。飞书签名仅在选择飞书时保存，筛选偏好共用。</string>

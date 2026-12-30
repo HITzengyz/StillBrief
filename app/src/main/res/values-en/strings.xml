@@ -135,6 +135,7 @@
     <string name="consent_required">Please confirm the cloud processing notice first.</string>
     <string name="basic_saved">%1$s basic settings saved. Advanced settings are unchanged.</string>
     <string name="key_save_failed">Could not save the key. Cloud analysis is off.</string>
+    <string name="advanced_title">Advanced settings</string>
     <string name="advanced_expand">Advanced settings · expand</string>
     <string name="advanced_collapse">Advanced settings · collapse</string>
     <string name="advanced_help">Advanced settings save independently without switching the active AI or reminder destination. Signing is saved only for Feishu; filtering preferences are shared.</string>

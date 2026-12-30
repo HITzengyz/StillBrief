@@ -44,8 +44,8 @@ class FocusProgressView(context: Context) : View(context) {
         settle()
         if (!isLaidOut || !isShown || !ValueAnimator.areAnimatorsEnabled()) return
         pulse = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 680
-            interpolator = UiMotion.ease
+            duration = 460
+            interpolator = UiMotion.glide
             addUpdateListener { phase = it.animatedValue as Float; invalidate() }
             start()
         }
@@ -70,7 +70,7 @@ class FocusProgressView(context: Context) : View(context) {
         paint.strokeWidth = (7.5f + 1.5f * pulseSize) * density
         canvas.drawCircle(x, y, radius, paint)
         if (progress > 0f) {
-            matrix.setRotate(85f * pulseSize, x, y)
+            matrix.setRotate(40f * pulseSize, x, y)
             light?.setLocalMatrix(matrix)
             paint.shader = light
             canvas.drawArc(arc, -90f, 360f * progress, false, paint)
@@ -78,7 +78,12 @@ class FocusProgressView(context: Context) : View(context) {
             val px = x + cos(angle).toFloat() * radius
             val py = y + sin(angle).toFloat() * radius
             paint.style = Paint.Style.FILL
-            canvas.drawCircle(px, py, (9f + 2f * pulseSize) * density, paint)
+            if (pulseSize > 0f) {
+                paint.alpha = (36 * pulseSize).toInt()
+                canvas.drawCircle(px, py, (10f + 5f * pulseSize) * density, paint)
+                paint.alpha = 255
+            }
+            canvas.drawCircle(px, py, (9f + pulseSize) * density, paint)
             paint.shader = null
             paint.color = palette.surface
             canvas.drawCircle(px, py, 4f * density, paint)

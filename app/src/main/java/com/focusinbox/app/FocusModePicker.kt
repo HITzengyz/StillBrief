@@ -60,6 +60,7 @@ class FocusModePicker(
             setImageDrawable(UiSymbols.drawable(context,"close",palette.secondary))
             background=RippleDrawable(ColorStateList.valueOf(palette.ripple),shape(Color.TRANSPARENT,24),null)
             setPadding(dp(12),dp(12),dp(12),dp(12))
+            UiMotion.press(this,0.92f)
             setOnClickListener { dismiss() }
         },LinearLayout.LayoutParams(dp(48),dp(48)))
         root.addView(header,LinearLayout.LayoutParams(-1,-2))
@@ -83,6 +84,7 @@ class FocusModePicker(
                 contentDescription=if(single) context.getString(R.string.focus_mode_single_option)
                     else context.getString(R.string.focus_mode_loop_option,minutes)
                 background=RippleDrawable(ColorStateList.valueOf(palette.ripple),shape(if(chosen) palette.selected else palette.surface,18),null)
+                UiMotion.press(this)
                 setOnClickListener { dismiss(); onSelected(mode) }
             }
             val words=LinearLayout(context).apply {

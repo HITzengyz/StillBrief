@@ -59,7 +59,8 @@ class DimFocusDialog(base: Context, val session: Session) :
     private var lastMinute = -1L
     private val hideControls = Runnable {
         if (ValueAnimator.areAnimatorsEnabled()) {
-            controls.animate().alpha(0f).translationY(dp(9).toFloat()).setDuration(180)
+            controls.animate().alpha(0f).translationY(dp(6).toFloat()).setDuration(160)
+                .setInterpolator(UiMotion.glide)
                 .withEndAction { setControls(false) }.start()
         } else setControls(false)
     }
@@ -152,12 +153,12 @@ class DimFocusDialog(base: Context, val session: Session) :
         }
         for (button in listOf(toggle, exit)) {
             button.isAllCaps = false
-            button.stateListAnimator = null
             button.textSize = 15f
             button.minimumHeight = dp(52)
             button.setPadding(dp(8), dp(10), dp(8), dp(10))
             button.setTextColor(if (button === toggle) 0xffa6d6ff.toInt() else 0xffbdc8d8.toInt())
             UiStyle.text(button, 500)
+            UiMotion.press(button)
             val shape = GradientDrawable().apply {
                 setColor(if (button === toggle) 0xff0b2547.toInt() else 0xff141a24.toInt())
                 cornerRadius = dp(26).toFloat()
@@ -210,8 +211,8 @@ class DimFocusDialog(base: Context, val session: Session) :
         if (visible) {
             val animate = ValueAnimator.areAnimatorsEnabled()
             controls.alpha = if (animate) 0f else 1f
-            controls.translationY = if (animate) dp(14).toFloat() else 0f
-            if (animate) controls.animate().alpha(1f).translationY(0f).setDuration(240)
+            controls.translationY = if (animate) dp(9).toFloat() else 0f
+            if (animate) controls.animate().alpha(1f).translationY(0f).setDuration(220)
                 .setInterpolator(UiMotion.ease).start()
             toggle.setText(if (session.hidden) R.string.dim_show_clock else R.string.dim_hide_clock)
             val timeout = if (Build.VERSION.SDK_INT >= 29) {

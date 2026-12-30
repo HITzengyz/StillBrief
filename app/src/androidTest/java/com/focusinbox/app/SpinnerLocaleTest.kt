@@ -125,7 +125,10 @@ class SpinnerLocaleTest {
         onMain {
             oldWindow=activity.window
             edits().forEachIndexed { index,field -> field.setText(values[index]) }
-            views(content()).filterIsInstance<Button>().first { it.text.toString()==activity.getString(R.string.advanced_expand) }.performClick()
+            val toggle=activity.findViewById<Button>(R.id.advanced_toggle)
+            assertEquals(activity.getString(R.string.advanced_expand),toggle.contentDescription)
+            toggle.performClick()
+            assertEquals(activity.getString(R.string.advanced_collapse),toggle.contentDescription)
             stalePicker=pickers()[0]; staleListener=stalePicker.onItemSelectedListener
         }
         instrumentation.waitForIdleSync()
