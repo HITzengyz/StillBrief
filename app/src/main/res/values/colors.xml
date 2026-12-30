@@ -44,5 +44,7 @@
     <color name="sb_track">@color/sb_light_track</color>
     <color name="sb_tick">@color/sb_light_tick</color>
     <color name="sb_tick_active">@color/sb_light_tick_active</color>
-    <color name="sb_waiting">#945000</color>
+    <color name="sb_light_waiting">#945000</color>
+    <color name="sb_dark_waiting">#FFC473</color>
+    <color name="sb_waiting">@color/sb_light_waiting</color>
 </resources>

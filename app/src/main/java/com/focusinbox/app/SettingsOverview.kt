@@ -3,6 +3,7 @@ package com.focusinbox.app
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -14,7 +15,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.net.URL
 
-internal fun MainActivity.notificationAccess(): Boolean {
+internal fun Context.notificationAccess(): Boolean {
     val component=ComponentName(this,InboxListener::class.java)
     return if(Build.VERSION.SDK_INT>=27) getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
     else AndroidSettings.Secure.getString(contentResolver,"enabled_notification_listeners").orEmpty()

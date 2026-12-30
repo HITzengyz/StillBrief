@@ -14,5 +14,5 @@
     <color name="sb_track">@color/sb_dark_track</color>
     <color name="sb_tick">@color/sb_dark_tick</color>
     <color name="sb_tick_active">@color/sb_dark_tick_active</color>
-    <color name="sb_waiting">#FFC473</color>
+    <color name="sb_waiting">@color/sb_dark_waiting</color>
 </resources>

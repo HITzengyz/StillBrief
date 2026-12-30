@@ -180,7 +180,9 @@ Buttons work directly, without a confirmation dialog or opening the app:
 
 With a countdown widget on your home screen, a silent “Focus timer running” notification stays visible during the session. It disappears when you pause or end the timer.
 
-Analyze is disabled when there is nothing pending or an analysis is already running. All widgets control the same focus session; analysis controls are on the 4×1 bar and 2×2 tile.
+**Analyze** dims when there’s nothing pending or a check is already in progress. If you accidentally double-tap **Start**, the second tap won’t pause or end your session.
+
+If you see **No access**, tap **Grant** to enable notification access in Android settings. Losing access during a session leaves the timer running. You can still pause, resume, or end it. **Auto-retry** means StillBrief will try again. Tap the status for details.
 
 <p><img src="docs/images/widgets.png" width="360" alt="Actual 4×1 and 2×2 Android widget controls with demonstration data"></p>
 

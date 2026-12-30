@@ -1,13 +1,13 @@
 # 发布 StillBrief
 
-当前构建版本为 2.11.0，versionCode 38。使用 release 构建，签名安装包命名为 `StillBrief-2.11.0.apk`。
+当前构建版本为 2.11.1，versionCode 39。使用 release 构建，签名安装包命名为 `StillBrief-2.11.1.apk`。
 
 ## 构建与签名
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
 ./gradlew connectedDebugAndroidTest
-bash scripts/sign-release.sh /path/to/StillBrief-2.11.0.apk
+bash scripts/sign-release.sh /path/to/StillBrief-2.11.1.apk
 ```
 
 设置 JDK17、`ANDROID_HOME`，安装 Android SDK35 与 build-tools35.0.0。签名脚本默认使用本地 `.signing/`，也可用 `STILLBRIEF_SIGNING_DIR` 指定私有备份目录。
@@ -16,6 +16,8 @@ bash scripts/sign-release.sh /path/to/StillBrief-2.11.0.apk
 
 2.0通过 Android 签名轮换从早期本地调试证书迁移到 StillBrief 正式证书：Android9及以上使用新证书，Android8沿用旧证书，以保留既有安装的升级链。使用其他签名（例如 Actions 自动生成的调试证书）安装的版本不在这条升级链内。签名方式依据 [Android apksigner](https://developer.android.com/tools/apksigner)。
 
+小组件的设备测试需要通知读取权限。请用干净的 Android 模拟器运行，测试会临时授权并在结束后恢复。真机上没有授权时会跳过需要监听的用例。
+
 ## 发布
 
-检查 APK 版本与签名、首次引导和覆盖升级后的配置、设置分组与分项保存、运行检查和测试消息、旧版未处理记录的保留、摘要与原文、静音和排除规则、临时等待到期、方案绑定和提醒渠道、底栏点按和拖动、系统关闭动画时的切页、单次与循环模式、轮次累计和每轮短句、暗屏常亮和退出后的亮度恢复，以及各桌面小组件的开始、分析、结束与多实例同步。在 GitHub 创建 `v2.11.0` 正式 Release，附件只上传 APK 及其 SHA256 校验文件，不勾选预发布。源码由 GitHub 随标签提供。
+检查 APK 版本与签名、首次引导和覆盖升级后的配置、设置分组与分项保存、运行检查和测试消息、旧版未处理记录的保留、摘要与原文、静音和排除规则、临时等待到期、方案绑定和提醒渠道、底栏点按和拖动、系统关闭动画时的切页、单次与循环模式、轮次累计和每轮短句、暗屏常亮和退出后的亮度恢复，以及桌面小组件的连点、暂停与继续、换轮、撤销授权、分析与多实例同步。在 GitHub 创建 `v2.11.1` 正式 Release，附件只上传 APK 及其 SHA256 校验文件，不勾选预发布。源码由 GitHub 随标签提供。

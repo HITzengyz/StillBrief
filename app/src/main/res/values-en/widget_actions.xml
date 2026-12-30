@@ -15,4 +15,9 @@
     <string name="widget_end">End &amp; analyze</string>
     <string name="widget_setup">Set up</string>
     <string name="widget_end_compact">End &amp;\nanalyze</string>
+    <string name="widget_grant">Grant</string>
+    <string name="widget_missing">No access</string>
+    <string name="widget_grant_detail">Allow notification access</string>
+    <string name="widget_lost">Not listening</string>
+    <string name="widget_config">Set up</string>
 </resources>

@@ -139,7 +139,7 @@ class FocusPresetTest {
         fail("Widget did not reach its expected state")
     }
 
-    @Test fun twoCompactWidgetsAndAQuickButtonStartTheirOwnPlansAndRejectStaleRoutes() {
+    @Test fun twoCompactWidgetsAndAQuickButtonStartTheirOwnPlansAndRejectStaleRoutes() = withWidgetListener {
         val s=Settings(c); val saved=s.snapshot(); val minutes=s.minutes; val mode=s.focusMode
         TimerEngine.rest(c); Store(c).use { it.clear() }
         s.saveBasic(saved.ai.provider,"test-only","https://open.feishu.cn/open-apis/bot/v2/hook/test-only",true,DeliveryTarget.FEISHU)

@@ -45,7 +45,7 @@ class FocusWidgetTest {
             }
         } finally { ins.runOnMainSync { activity.finish() } }
     }
-    @Test fun directCommandsStayOnHostAndBothWidgetsShareTheSameSession() {
+    @Test fun directCommandsStayOnHostAndBothWidgetsShareTheSameSession() = withWidgetListener {
         // This suite runs in a separate application ID. Only synthetic credentials and
         // locally excluded status notifications are used; no AI or Feishu request is made.
         val settings=Settings(c)
@@ -66,11 +66,14 @@ class FocusWidgetTest {
         try {
             val idle=FocusWidgets.snapshot(c)
             assertTrue(idle.ready)
+            val firstTap=SystemClock.elapsedRealtime()
             send(WidgetAction.START,idle.token)
             waitFor("Start must execute without opening an Activity") { FocusWidgets.snapshot(c).active }
             val first=Store(c).use { it.timer() }
+            // The launcher may have already rebound the exact same spot to End.
+            FocusWidgets.perform(c,WidgetAction.END,first.token,1,receivedAt=firstTap+200)
             send(WidgetAction.START,idle.token,2)
-            SystemClock.sleep(200)
+            SystemClock.sleep(WidgetTapGuard.WINDOW_MS)
             assertEquals(first,Store(c).use { it.timer() }); unchangedHost()
             val noise=Notice(key="widget-noise",pkg="android",app="Android",title="2台设备",body="正在共享WLAN网络",at=System.currentTimeMillis(),kind="unknown")
             assertTrue(NotificationCandidates.prepare(listOf(noise)).isEmpty())
@@ -112,7 +115,11 @@ class FocusWidgetTest {
         try {
             for(language in UiLanguage.entries) {
                 ins.runOnMainSync { LocaleHelper.change(activity,language) }; ins.waitForIdleSync()
-                for(wide in listOf(true,false)) for(state in listOf(base,base.copy(pending=0),base.copy(busy=true),base.copy(ready=false),base.copy(timerState="PAUSED",remaining=10_800_000),base.copy(timerState="IDLE",minutes=180))) {
+                for(wide in listOf(true,false)) for(state in listOf(base,base.copy(pending=0),
+                    base.copy(busy=true),base.copy(ready=false),base.copy(timerState="PAUSED",remaining=10_800_000),
+                    base.copy(timerState="IDLE",minutes=180),base.copy(access=WidgetAccess.MISSING),
+                    base.copy(access=WidgetAccess.DISCONNECTED),base.copy(lastState="FAILED"),base.copy(lastState="SEND_FAILED"),
+                    base.copy(lastState="UNCERTAIN"),base.copy(lastState="WAITING_RETRY"),base.copy(lastState="GAP"))) {
                     ins.runOnMainSync {
                         val view=FocusWidgets.render(c,123,wide,state).apply(activity,FrameLayout(activity))
                         activity.setContentView(view)
@@ -121,6 +128,8 @@ class FocusWidgetTest {
                         assertEquals(state.primaryEnabled,view.findViewById<Button>(R.id.widget_primary).isEnabled)
                         assertEquals(if(state.active) View.VISIBLE else View.GONE,view.findViewById<Button>(R.id.widget_secondary).visibility)
                         assertTrue(view.findViewById<View>(R.id.widget_time_area).height>0)
+                        val status=view.findViewById<TextView>(R.id.widget_status)
+                        assertEquals("Truncated status: "+status.text,0,status.layout.getEllipsisCount(0))
                         if(state.timerState!="RUNNING") {
                             val time=view.findViewById<TextView>(R.id.widget_time_static)
                             assertTrue("Long duration must fit horizontally",time.paint.measureText(time.text.toString())<=time.width)
@@ -132,7 +141,7 @@ class FocusWidgetTest {
             }
         } finally { ins.runOnMainSync { LocaleHelper.change(activity,old); activity.finish() } }
     }
-    @Test fun launcherHostReceivesUpdatesAndRendersTwoActualProviders() {
+    @Test fun launcherHostReceivesUpdatesAndRendersTwoActualProviders() = withWidgetListener {
         val settings=Settings(c); val old=settings.language
         val saved=settings.snapshot(); val oldMinutes=settings.minutes; val oldMode=settings.focusMode
         TimerEngine.rest(c)
@@ -199,15 +208,17 @@ class FocusWidgetTest {
         try {
             for(lang in UiLanguage.entries) {
                 ins.runOnMainSync { LocaleHelper.change(activity,lang); activity.refreshLanguage(lang) }; ins.waitForIdleSync()
-                for(width in listOf(164,200,300)) for(state in listOf(base,base.copy(timerState="PAUSED"),base.copy(timerState="IDLE"),base.copy(ready=false))) {
+                for(width in listOf(164,200,300)) for(state in listOf(base,base.copy(timerState="PAUSED"),
+                    base.copy(timerState="IDLE"),base.copy(ready=false),base.copy(timerState="IDLE",ready=false),
+                    base.copy(timerState="PAUSED",ready=false),base.copy(access=WidgetAccess.DISCONNECTED))) {
                     ins.runOnMainSync {
                         val view=FocusWidgets.renderQuick(c,124,state,now).apply(activity,FrameLayout(activity))
                         activity.setContentView(view)
                         view.measure(View.MeasureSpec.makeMeasureSpec(dp(width),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(dp(64),View.MeasureSpec.EXACTLY))
                         view.layout(0,0,dp(width),dp(64))
-                        assertEquals(if(!state.ready) View.VISIBLE else View.GONE,view.findViewById<View>(R.id.widget_quick_setup).visibility)
+                        assertEquals(if(!state.active && !state.ready) View.VISIBLE else View.GONE,view.findViewById<View>(R.id.widget_quick_setup).visibility)
                         assertEquals(if(state.ready && !state.active) View.VISIBLE else View.GONE,view.findViewById<View>(R.id.widget_quick_presets).visibility)
-                        assertEquals(if(state.ready && state.active) View.VISIBLE else View.GONE,view.findViewById<View>(R.id.widget_quick_active).visibility)
+                        assertEquals(if(state.active) View.VISIBLE else View.GONE,view.findViewById<View>(R.id.widget_quick_active).visibility)
                         if(state.ready && !state.active) for(id in listOf(R.id.widget_preset_25,R.id.widget_preset_35,R.id.widget_preset_45)) {
                             val button=view.findViewById<Button>(id)
                             assertTrue(button.width>=dp(48)); assertTrue(button.height>=dp(48))
@@ -218,13 +229,13 @@ class FocusWidgetTest {
                             assertTrue(time.paint.measureText(time.text.toString())<=time.width)
                             assertTrue(time.lineHeight<=time.height)
                         }
-                        if(state.ready && state.active) assertEquals(activity.getString(if(state.timerState=="PAUSED") R.string.quick_resume else R.string.quick_pause),view.findViewById<Button>(R.id.widget_primary).text)
+                        if(state.active) assertEquals(activity.getString(if(state.timerState=="PAUSED") R.string.quick_resume else R.string.quick_pause),view.findViewById<Button>(R.id.widget_primary).text)
                     }
                 }
             }
         } finally { ins.runOnMainSync { LocaleHelper.change(activity,language); activity.finish() } }
     }
-    @Test fun actualQuickHostStartsPresetPausesAndResumesWithoutOpeningAppOrChangingDefault() {
+    @Test fun actualQuickHostStartsPresetPausesAndResumesWithoutOpeningAppOrChangingDefault() = withWidgetListener {
         val settings=Settings(c); val saved=settings.snapshot(); val minutes=settings.minutes; val mode=settings.focusMode
         TimerEngine.rest(c); Store(c).use { it.clear() }
         settings.saveBasic(Provider.DEEPSEEK,"quick-widget-test-only","https://open.feishu.cn/open-apis/bot/v2/hook/quick-widget-test-only",true,DeliveryTarget.FEISHU)
@@ -264,11 +275,15 @@ class FocusWidgetTest {
                 // Repeated stale preset commands must not restart or resize this round.
                 FocusWidgets.command(c,id,WidgetAction.START_45,first.token-1).send()
                 assertEquals(first,Store(c).use { it.timer() })
+                waitFor("Time link is restored after the preset buttons change") {
+                    quick?.findViewById<View>(R.id.widget_time_area)?.hasOnClickListeners()==true
+                }
                 ins.runOnMainSync { assertTrue("Preset $preset pause must dispatch",quick!!.findViewById<Button>(R.id.widget_primary).performClick()) }
                 waitFor("Pause should execute directly") { Store(c).use { it.timer().state=="PAUSED" } }
                 val paused=Store(c).use { it.timer() }
                 assertEquals(first.roundId,paused.roundId)
                 waitFor("Host should display Resume") { quick?.findViewById<Button>(R.id.widget_primary)?.text==LocaleHelper.wrap(c).getString(R.string.quick_resume) }
+                SystemClock.sleep(WidgetTapGuard.WINDOW_MS)
                 ins.runOnMainSync { assertTrue("Preset $preset resume must dispatch",quick!!.findViewById<Button>(R.id.widget_primary).performClick()) }
                 waitFor("Resume should keep the preset interval") { Store(c).use { it.timer().state=="RUNNING" && it.timer().interval==preset*60_000L } }
                 assertEquals(first.roundId,Store(c).use { it.timer().roundId })

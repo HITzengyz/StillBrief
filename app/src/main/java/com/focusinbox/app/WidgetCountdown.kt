@@ -18,7 +18,7 @@ internal object WidgetCountdown {
     val isBound get() = active != null
 
     // Called under TimerEngine's lock after full widget updates.
-    fun bind(context: Context, groups: Map<Int, List<Int>>, deadline: Long) {
+    fun bind(context: Context, groups: Map<Int, List<Int>>, deadline: Long, publishedAt: Long) {
         val previous = active
         if (previous != null && previous.deadline == deadline && previous.groups == groups) return
         if (groups.isEmpty() || deadline == 0L) {
@@ -29,7 +29,7 @@ internal object WidgetCountdown {
 
         val display = Display(context.applicationContext as Application, groups, deadline)
         active = display
-        display.start()
+        display.start(publishedAt)
         WidgetTimerService.request(context)
     }
 
@@ -54,9 +54,15 @@ internal object WidgetCountdown {
             }
         }
 
-        fun start() {
+        fun start(publishedAt: Long) {
             app.registerReceiver(wake, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_USER_PRESENT) })
-            run()
+            // A complete frame already contains the time. Wait for the first changed digit.
+            scheduleNext(publishedAt)
+        }
+
+        private fun scheduleNext(now: Long) {
+            val nextTick = now + (deadline - now - 1) % 1000 + 1
+            handler.postDelayed(this, (nextTick - System.currentTimeMillis()).coerceAtLeast(1))
         }
 
         fun stop() {
@@ -76,6 +82,11 @@ internal object WidgetCountdown {
                         FocusWidgets.updateAll(app)
                         return@synchronized
                     }
+                    if (FocusWidgets.needsSteadyFrame) {
+                        FocusWidgets.updateAll(app)
+                        if (active === this) scheduleNext(now)
+                        return@synchronized
+                    }
                     val text = WidgetState.time(left)
                     val manager = AppWidgetManager.getInstance(app)
                     for ((layout, ids) in groups) {
@@ -83,8 +94,7 @@ internal object WidgetCountdown {
                         digits.setTextViewText(R.id.widget_time_static, text)
                         manager.partiallyUpdateAppWidget(ids.toIntArray(), digits)
                     }
-                    val nextTick = now + (left - 1) % 1000 + 1
-                    handler.postDelayed(this, (nextTick - System.currentTimeMillis()).coerceAtLeast(1))
+                    scheduleNext(now)
                 }
             }
         }

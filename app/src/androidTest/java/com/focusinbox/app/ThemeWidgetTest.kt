@@ -83,6 +83,40 @@ class ThemeWidgetTest {
             }
         } finally { settings.appearance=saved }
     }
+    @Test fun allWidgetsKeepTheErrorVisibleAndClearItWhenAccessReturns() {
+        val settings=Settings(context); val original=settings.appearance
+        val running=WidgetState("RUNNING",9,System.currentTimeMillis()+60_000,0,1,false,1,false,true)
+        try {
+            for(mode in listOf(AppearanceMode.LIGHT,AppearanceMode.DARK)) {
+                settings.appearance=mode
+                for(shape in listOf("wide","square","compact","quick")) instrumentation.runOnMainSync {
+                    val launcher=host(mode!=AppearanceMode.DARK)
+                    fun remote(state: WidgetState)=when(shape) {
+                        "quick" -> FocusWidgets.renderQuick(context,123,state)
+                        "compact" -> FocusWidgets.renderCompact(context,123,state)
+                        else -> FocusWidgets.render(context,123,shape=="wide",state)
+                    }
+                    fun color(light: Int,dark: Int)=context.getColor(if(mode==AppearanceMode.DARK) dark else light)
+                    val view=remote(running).apply(launcher,FrameLayout(launcher))
+                    val status=view.findViewById<TextView>(R.id.widget_status)
+                    for(access in listOf(WidgetAccess.MISSING,WidgetAccess.DISCONNECTED)) {
+                        remote(running.copy(access=access)).reapply(launcher,view)
+                        assertEquals(View.VISIBLE,status.visibility)
+                        val label=if(access==WidgetAccess.MISSING) R.string.widget_missing else R.string.widget_lost
+                        assertEquals(LocaleHelper.wrap(context).getString(label),status.text)
+                        text(view,R.id.widget_status,color(R.color.sb_light_error,R.color.sb_dark_error))
+                    }
+                    remote(running.copy(lastState="WAITING_RETRY")).reapply(launcher,view)
+                    text(view,R.id.widget_status,color(R.color.sb_light_waiting,R.color.sb_dark_waiting))
+                    remote(running.copy(lastState="SEND_FAILED")).reapply(launcher,view)
+                    text(view,R.id.widget_status,color(R.color.sb_light_error,R.color.sb_dark_error))
+                    remote(running).reapply(launcher,view)
+                    assertEquals(if(shape=="quick") View.GONE else View.VISIBLE,status.visibility)
+                    text(view,R.id.widget_status,color(R.color.sb_light_secondary,R.color.sb_dark_secondary))
+                }
+            }
+        } finally { settings.appearance=original }
+    }
     @Test fun switchingFromForcedToSystemUsesDifferentLayoutsForLauncherReinflation() {
         val settings=Settings(context); val saved=settings.appearance
         val idle=WidgetState("IDLE",0,0,0,35,false,0,false,true)

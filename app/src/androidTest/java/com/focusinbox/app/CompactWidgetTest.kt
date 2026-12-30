@@ -61,7 +61,9 @@ class CompactWidgetTest {
                     base,base.copy(end=now-60*60_000),base.copy(timerState="PAUSED"),base.copy(timerState="IDLE"),
                     base.copy(busy=true),base.copy(lastState="FAILED"),base.copy(lastState="SEND_FAILED"),
                     base.copy(lastState="UNCERTAIN"),base.copy(lastState="WAITING_RETRY"),
-                    base.copy(lastState="GAP"),base.copy(ready=false),base.copy(timerState="IDLE",ready=false))) {
+                    base.copy(lastState="GAP"),base.copy(ready=false),base.copy(timerState="IDLE",ready=false),
+                    base.copy(access=WidgetAccess.MISSING),base.copy(access=WidgetAccess.DISCONNECTED),
+                    base.copy(timerState="IDLE",access=WidgetAccess.MISSING))) {
                     ins.runOnMainSync {
                         val remote=FocusWidgets.renderCompact(c,126,state,now)
                         val view=remote.apply(activity,FrameLayout(activity))
@@ -70,8 +72,9 @@ class CompactWidgetTest {
                         assertTrue(button.width>=dp(48)); assertTrue(button.height>=dp(48))
                         val expected=when {
                             state.timerState=="RUNNING" -> R.string.compact_end
-                            !state.ready -> R.string.compact_setup
                             state.timerState=="PAUSED" -> R.string.quick_resume
+                            state.access==WidgetAccess.MISSING -> R.string.widget_grant
+                            !state.ready -> R.string.compact_setup
                             else -> R.string.widget_start
                         }
                         assertEquals(activity.getString(expected),button.text.toString())
@@ -93,7 +96,7 @@ class CompactWidgetTest {
             }
         } finally { ins.runOnMainSync { LocaleHelper.change(activity,language); activity.finish() } }
     }
-    @Test fun compactHostStartsResumesAndEndsWithAnalysisWithoutOpeningApp() {
+    @Test fun compactHostStartsResumesAndEndsWithAnalysisWithoutOpeningApp() = withWidgetListener {
         val settings=Settings(c); val saved=settings.snapshot(); val minutes=settings.minutes; val mode=settings.focusMode
         TimerEngine.rest(c); Store(c).use { it.clear() }
         settings.saveBasic(Provider.DEEPSEEK,"compact-test-only","https://open.feishu.cn/open-apis/bot/v2/hook/compact-test-only",true,DeliveryTarget.FEISHU)
@@ -151,6 +154,15 @@ class CompactWidgetTest {
                 val digits = displayedTimes()
                 digits.distinct().size == 1 && digits.first() in setOf("34:59","34:58","34:57")
             }
+            // A partial digit update must not replay the entrance animation on every tick.
+            val beforeTick=displayedTimes()
+            waitFor("One more digit update") { displayedTimes().zip(beforeTick).all { (a,b) -> a!=null && a!=b } }
+            ins.runOnMainSync {
+                for(view in views) {
+                    val panel=view.findViewById<android.widget.ViewFlipper>(R.id.widget_root).currentView
+                    assertTrue("Only a state change may animate",panel.animation?.hasEnded()!=false)
+                }
+            }
             TimerEngine.pause(c)
             waitLabel(R.string.quick_resume)
             waitFor("Pausing releases the display service") { !timerServiceRunning() }
@@ -169,6 +181,7 @@ class CompactWidgetTest {
                 expected != pausedDigits && digits.all { it == expected }
             }
             Store(c).use { assertTrue(it.collect(Notice(key="compact-noise",pkg="android",app="Android",title="2台设备",body="正在共享WLAN网络",at=System.currentTimeMillis(),kind="unknown"))) }
+            SystemClock.sleep(WidgetTapGuard.WINDOW_MS)
             click(R.string.compact_end)
             waitFor("End analyzes collected noise locally and stops the loop") {
                 Store(c).use { it.timer().state=="IDLE" && it.batches().any { b -> b.state=="EMPTY" } }
@@ -180,6 +193,7 @@ class CompactWidgetTest {
                 ins.runOnMainSync { stopped=views[1].findViewById<Button>(R.id.widget_primary)?.text==LocaleHelper.wrap(c).getString(R.string.widget_start) }
                 stopped
             }
+            SystemClock.sleep(WidgetTapGuard.WINDOW_MS)
             click(R.string.widget_start); waitFor("Start next round") { Store(c).use { it.timer().state=="RUNNING" } }
             val next=Store(c).use { it.timer() }
             FocusWidgets.perform(c,WidgetAction.END,resumed.token)
