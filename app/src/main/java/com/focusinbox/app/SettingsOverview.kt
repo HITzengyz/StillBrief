@@ -90,27 +90,28 @@ private fun MainActivity.serviceIssue(): SetupIssue? {
         val reason=if(delivery.error==ErrorCode.SEND_UNCERTAIN.encoded()) R.string.prefs_last_uncertain else R.string.prefs_test_stage_delivery
         return SetupIssue(reason,R.string.prefs_fix_test,testCaption(delivery,false)) { show(DELIVERY_PAGE) }
     }
-    if(!settings.enabled) return null
-    // Passing a connectivity test does not resolve an earlier undelivered summary.
+    return null
+}
+
+// A successful test and older undelivered summaries can coexist. Keep them independently actionable.
+internal fun MainActivity.pendingHistory(parent:LinearLayout) {
     val report=Store(this).use { it.focusReport() }
-    val title=when(report.status) {
-        "WAITING_RETRY" -> R.string.prefs_waiting_retry
-        "FAILED" -> R.string.focus_failed
-        "SEND_FAILED" -> R.string.focus_unsent
-        "UNCERTAIN" -> R.string.focus_uncertain
-        "GAP" -> R.string.focus_gap
-        else -> return null
+    val caption=when {
+        report.count==1 && report.status=="WAITING_RETRY" -> tr(R.string.prefs_waiting_retry)
+        report.count>0 -> tr(R.string.focus_attention,report.count)
+        report.gapAt!=null -> tr(R.string.focus_gap)
+        else -> return
     }
-    val last=report.issue
-    val detail=if(last==null || last.error.isBlank()) "" else testCaption(TestStamp(last.created,last.error),false)
-    return SetupIssue(title,R.string.prefs_view_history,detail) { openSummaries() }
+    entry(parent,R.string.prefs_view_history,caption,rowId=R.id.pending_history,tone=palette.waiting) {
+        openSummaries()
+    }
 }
 
 private fun MainActivity.overviewStatus() {
     val issue=firstIssue()
     val ready=settings.enabled && settings.hasKey && settings.lastTest(settings.provider.id)?.passed==true &&
         settings.lastTest(settings.destination.name)?.passed==true
-    val color=if(issue?.reason==R.string.prefs_waiting_retry) palette.waiting else availabilityColor(if(issue!=null) false else if(ready) true else null)
+    val color=availabilityColor(if(issue!=null) false else if(ready) true else null)
     val section=group()
     val bar=row(section).apply {
         id=R.id.settings_diagnostics; minimumHeight=dp(74); ripple(this)
@@ -129,7 +130,7 @@ private fun MainActivity.overviewStatus() {
         setCompoundDrawablesRelative(GradientDrawable().apply { shape=GradientDrawable.OVAL; setColor(color); setBounds(0,0,dp(9),dp(9)) },null,null,null)
         compoundDrawablePadding=dp(8); setPadding(0,0,0,dp(2))
     }
-    val subtitle=if(issue?.action==R.string.prefs_view_history) R.string.prefs_view_history else when(issue?.reason) {
+    val subtitle=when(issue?.reason) {
         R.string.prefs_problem_access, R.string.prefs_unavailable -> R.string.prefs_access_help
         R.string.prefs_problem_alarm -> R.string.prefs_alarm_help
         R.string.prefs_test_stage_ai, R.string.prefs_test_stage_delivery -> R.string.prefs_test_help
@@ -143,6 +144,7 @@ private fun MainActivity.overviewStatus() {
         setCompoundDrawablesRelative(null,null,UiSymbols.drawable(context,"chevron",accent,16),null)
         maxWidth=dp(108)
     }
+    pendingHistory(section)
 }
 
 internal fun MainActivity.consent(ai: AiConfig, switching: Boolean=false, yes: () -> Unit) {
@@ -202,6 +204,17 @@ internal fun MainActivity.preferences() {
     }
 
     val focus=group(R.string.prefs_focus)
+    switchRow(focus,R.string.task_follow,Store(this).use { it.followTasks() },R.id.task_follow,"calendar") { _,on ->
+        Store(this).use { it.followTasks(on) }
+        toast(tr(if(on) R.string.task_follow_on else R.string.task_follow_off))
+    }
+    switchRow(focus,R.string.ag_auto,Store(this).use { it.autoAgenda() },R.id.ag_auto,"calendar") { _,on ->
+        Store(this).use { it.autoAgenda(on) }
+        TimerEngine.agendaChanged(this)
+        toast(tr(if(on) R.string.ag_on else R.string.ag_off))
+    }
+    entry(focus,R.string.sync_title,icon="calendar") { show(SYNC_PAGE) }
+    entry(focus,R.string.task_backup,icon="lock") { plannerFiles() }
     entry(focus,R.string.preset_title,icon="focus",rowId=R.id.settings_presets) { show(PRESETS_PAGE) }
     entry(focus,R.string.review_title,icon="pulse",rowId=R.id.review_settings) { openReview() }
     entry(focus,R.string.preset_widgets,tr(WidgetLook.read(this).style.label),"widgets",R.id.widget_settings) { show(WIDGET_PAGE) }
@@ -283,7 +296,8 @@ internal fun MainActivity.dataPage() {
         toast(tr(if(deleted) R.string.records_deleted else R.string.records_busy))
     }
     destructive(R.string.delete_keys,R.string.delete_keys_title,R.string.delete_keys_help) {
-        settings.clearSecrets(); draft.ai=null; draft.delivery=null
+        settings.clearSecrets(); remotePrefs().edit().clear().apply(); PlanSync.schedule(this)
+        draft.ai=null; draft.delivery=null
         FocusWidgets.refresh(this); closePage()
     }
 }

@@ -33,7 +33,7 @@ class VerificationCodeUiTest {
             fail("Consent not shown")
         }
         try {
-            a.changeSection { a.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(2).performClick() }
+            a.changeSection { a.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(3).performClick() }
             ins.runOnMainSync { codeSwitch().performClick() }
             assertFalse(s.codesActive)
             accept()

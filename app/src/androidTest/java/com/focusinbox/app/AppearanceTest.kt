@@ -75,7 +75,7 @@ class AppearanceTest {
     }
     private fun scroll()=views(content()).filterIsInstance<ScrollView>().first()
     private fun settingsPage() {
-        onMain { activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(2).performClick() }
+        onMain { activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(3).performClick() }
         await("Settings transition must settle") { onMain {
             activity.findViewById<FrameLayout>(R.id.page_host).childCount==1 &&
                 activity.findViewById<View>(R.id.appearance_picker)!=null && content().alpha==1f
@@ -167,7 +167,7 @@ class AppearanceTest {
         await("Scroll position must survive appearance change") { onMain { scroll().scrollY==y } }
         onMain {
             assertSame(window,activity.window); assertSame(decor,activity.window.decorView)
-            assertTrue(activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(2).isSelected)
+            assertTrue(activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(3).isSelected)
             assertNull(activity.findViewById<EditText>(R.id.api_key_input))
             assertNight(true)
         }
@@ -193,7 +193,7 @@ class AppearanceTest {
                 onMain {
                     assertSame(window,activity.window)
                     assertNight(when(mode) { AppearanceMode.SYSTEM -> systemNight; AppearanceMode.DARK -> true; AppearanceMode.LIGHT -> false })
-                    assertTrue(activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(2).isSelected)
+                    assertTrue(activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(3).isSelected)
                 }
             }
         }

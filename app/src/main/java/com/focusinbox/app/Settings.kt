@@ -66,6 +66,10 @@ class Settings(context: Context, prefsName: String = "settings") {
     var prompt: String get() = prefs.getString("prompt", "")!!; set(v) { synchronized(lock) { prefs.edit().putString("prompt", v).commit() } }
     var excluded: Set<String> get() = prefs.getStringSet("excluded", emptySet())!!.toSet(); set(v) { prefs.edit().putStringSet("excluded", v).commit() }
     var apiKey: String get() = secret("provider.${provider.id}.key"); set(v) { synchronized(lock) { putSecret("provider.${provider.id}.key", v) } }
+    internal val paired get()=prefs.contains("planProfile")
+    internal var planProfile:String
+        get()=synchronized(lock) { secret("planProfile") }
+        set(v) { synchronized(lock) { putSecret("planProfile",v) } }
     var webhook: String get() = secret("hook"); set(v) { synchronized(lock) { putSecret("hook", v) } }
     var signingKey: String get() = secret("sign"); set(v) { synchronized(lock) { putSecret("sign", v) } }
     var hideRecents: Boolean get() = prefs.getBoolean("hideRecents",false); set(v) { prefs.edit().putBoolean("hideRecents",v).commit() }
@@ -149,7 +153,7 @@ class Settings(context: Context, prefsName: String = "settings") {
         prefs.edit().putString(name,if(value.isBlank()) null else encrypt(value)).commit()
     }
     fun clearSecrets() = synchronized(lock) {
-        val editor=prefs.edit().remove("key").remove("hook").remove("sign").putBoolean("enabled",false).putBoolean("forwardCodes",false).remove("urgentAlerts")
+        val editor=prefs.edit().remove("key").remove("hook").remove("sign").remove("planProfile").putBoolean("enabled",false).putBoolean("forwardCodes",false).remove("urgentAlerts")
         Provider.entries.forEach { editor.remove("provider.${it.id}.key").test(it.id,null) }
         DeliveryTarget.entries.forEach { editor.test(it.name,null) }
         editor.commit()

@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     internal lateinit var content: LinearLayout
     internal lateinit var settings: Settings
     private val handler=Handler(Looper.getMainLooper())
+    internal val planner = PlannerScreen()
     private var page=0
     private var resumed=false
     private var uiResources: Resources?=null
@@ -97,12 +98,21 @@ class MainActivity : Activity() {
         return RetainedScreen(page,draft,
             scrollPositions.toMap(),dimFocus?.session)
     }
+    internal var syncRevision=0L
+    private var nextPlanCheck=0L
     private var shownConnection=false
     private var inboxRevision=0L
     private val tick=object: Runnable {
         override fun run() {
+            if(AgendaAlarm.edge in 1..System.currentTimeMillis()) TimerEngine.agendaChanged(this@MainActivity)
+            if(android.os.SystemClock.elapsedRealtime()>=nextPlanCheck) {
+                nextPlanCheck=android.os.SystemClock.elapsedRealtime()+120000L
+                if(settings.paired) PlanSync.push(this@MainActivity)
+            }
+            if(page==SYNC_PAGE && dialogs.isEmpty() && syncRevision!=PlanSync.revision.get()) show(page)
             if(page==0) update()
-            else if(activeCheck==null && dialogs.isEmpty()) {
+            if((page==TODAY_PAGE || page==0) && dialogs.isEmpty()) planner.tick?.invoke()
+            if(page>0 && activeCheck==null && dialogs.isEmpty()) {
                 val listenerChanged=shownConnection!=InboxListener.connected && page in listOf(2,4,CHECK_PAGE)
                 val resultChanged=inboxRevision!=Store.revision && page in listOf(1,2,CHECK_PAGE)
                 if(listenerChanged || resultChanged) show(page)
@@ -135,15 +145,22 @@ class MainActivity : Activity() {
     }
     override fun onResume() {
         super.onResume()
+        DesktopLink.refresh(this,visible=true)
         resumed=true
+        nextPlanCheck=0L
         applyWindowColors()
         getSystemService(ActivityManager::class.java).appTasks.forEach { it.setExcludeFromRecents(settings.hideRecents) }
-        if(page==4 || page==5 || page==2 || ((page==CHECK_PAGE || page==DELIVERY_PAGE) && activeCheck==null)) show(page)
+        if(page==SYNC_PAGE || page==4 || page==5 || page==2 || ((page==CHECK_PAGE || page==DELIVERY_PAGE) && activeCheck==null)) show(page)
         if(localStatusView!=null && page!=5 && (page!=0 || localStatusView?.tag==true)) refreshLocalStatus()
         if(page==0) update(animateClock=false)
+        if(Store(this).use { it.hasTask() }) {
+            plannerRevision.incrementAndGet()
+            FocusWidgets.refresh(this)
+        }
         handler.removeCallbacks(tick); handler.post(tick)
     }
     override fun onPause() {
+        DesktopLink.refresh(this,visible=false)
         dimFocus?.releaseScreen()
         navigation.settle(); focusProgress?.settle()
         UiMotion.revealActions(headerActions,false); UiMotion.revealActions(pageActions,false)
@@ -193,11 +210,13 @@ class MainActivity : Activity() {
         pageTransition=PageTransition(pageHost)
         setContentView(root)
     }
-    internal fun show(which: Int) {
+    internal fun show(which: Int) = show(which,false)
+    internal fun show(which: Int,resetScroll: Boolean) {
         // A system theme change rebuilds the focus page underneath the dim window.
         if(which!=0) dimFocus?.dismiss()
         dimButton=null
         val previous=page
+        planner.tick=null
         shownConnection=InboxListener.connected
         inboxRevision=Store.revision
         activeCheck?.interrupt(); activeCheck=null
@@ -217,7 +236,7 @@ class MainActivity : Activity() {
         page=which; lastCheck=null; nextCheck=null; lastSummary=null; focusProgress=null; focusAlerts=null; issueSlot=null; clock=null; status=null; roundNote=null; pending=null; startButton=null; pauseButton=null; restButton=null; analyzeButton=null; modeButton=null
         val scroll=pageHost.newScroll(); pageScroll=scroll
         val generation=uiGeneration
-        val restoreY=scrollPositions[which] ?: 0
+        val restoreY=if(resetScroll) 0 else scrollPositions[which] ?: 0
         if(restoreY>0) scroll.addOnLayoutChangeListener(object: View.OnLayoutChangeListener {
             override fun onLayoutChange(view: View,l: Int,t: Int,r: Int,b: Int,oldL: Int,oldT: Int,oldR: Int,oldB: Int) {
                 scroll.removeOnLayoutChangeListener(this)
@@ -230,13 +249,14 @@ class MainActivity : Activity() {
         val rootPage=which<=2
         navigation.visibility=if(rootPage) View.VISIBLE else View.GONE
         pageActions.setPadding(dp(20),0,dp(20),dp(if(rootPage) 4 else 16))
-        navigation.select(which.coerceAtMost(2),resumed && rootPage)
+        navigation.select(which.coerceAtMost(2)-TODAY_PAGE,resumed && rootPage)
         if(which<=2) pageTitle.apply {
-            text=tr(when(which) { 1 -> R.string.nav_notices; 2 -> R.string.nav_settings; else -> R.string.app_name })
+            text=tr(when(which) { TODAY_PAGE -> R.string.nav_today; 1 -> R.string.nav_notices; 2 -> R.string.nav_settings; else -> R.string.app_name })
             setCompoundDrawablesRelative(if(which==0 && !shortHeader) UiSymbols.drawable(this@MainActivity,"mark",accent,28) else null,null,null,null)
             setOnClickListener(null); isClickable=false; contentDescription=null
         }
         when(which) {
+            TODAY_PAGE -> plannerPage()
             0 -> home()
             1 -> history()
             2 -> preferences()
@@ -254,6 +274,7 @@ class MainActivity : Activity() {
             WIDGET_PAGE -> widgetPage()
             REVIEW_PAGE -> reviewPage()
             URGENT_PAGE -> urgentPage()
+            SYNC_PAGE -> syncPage()
         }
         val changing=resumed && previous!=which
         val direction=when {
@@ -320,6 +341,7 @@ class MainActivity : Activity() {
             setPadding(dp(13),0,dp(7),0); minWidth=0
         }
         issueSlot=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; content.addView(this) }
+        activeTaskStrip()
         val dial=FrameLayout(this)
         // Short displays need the main action above the dock, including with a pending failure.
         val dialHeight=(resources.configuration.screenHeightDp-398).coerceIn(172,302)
@@ -676,11 +698,6 @@ class MainActivity : Activity() {
             setCompoundDrawables(null,null,null,null); layoutParams=LinearLayout.LayoutParams(-2,-2)
             textSize=14f; minWidth=0
         }
-        headerActions.addView(ImageButton(this).apply {
-            contentDescription=tr(R.string.refresh)
-            setImageDrawable(UiSymbols.drawable(this@MainActivity,"refresh",accent,21))
-            setBackgroundColor(Color.TRANSPARENT); setOnClickListener { show(1) }
-        },LinearLayout.LayoutParams(dp(48),dp(48)))
         val tabs=row()
         val marker=View(this).apply {
             background=GradientDrawable().apply { setColor(accent); cornerRadius=dp(2).toFloat() }
@@ -719,6 +736,24 @@ class MainActivity : Activity() {
                 section.alpha=1f; section.translationX=0f
             }
         }
+        headerActions.addView(ImageButton(this).apply {
+            contentDescription=tr(R.string.refresh)
+            setImageDrawable(UiSymbols.drawable(this@MainActivity,"refresh",accent,21))
+            ripple(this)
+            UiMotion.press(this)
+            setOnClickListener {
+                // Reload only the selected list. Keeping the header attached preserves press feedback.
+                inboxRevision=Store.revision
+                showSection(false)
+                pageScroll?.scrollTo(0,0)
+                if(ValueAnimator.areAnimatorsEnabled()) {
+                    animate().cancel()
+                    rotation=0f
+                    animate().rotation(360f).setDuration(420).setInterpolator(UiMotion.glide).start()
+                }
+                Toast.makeText(context,tr(R.string.history_refreshed),Toast.LENGTH_SHORT).show()
+            }
+        },LinearLayout.LayoutParams(dp(48),dp(48)))
         listOf(R.string.design_summaries,R.string.design_notifications).forEachIndexed { index,title ->
             button(tr(title),tabs) { if(historyTab!=index) { historyTab=index; showSection(true) } }.apply {
                 background=null; textSize=17f; minWidth=dp(48); minimumHeight=dp(48)
@@ -1016,15 +1051,31 @@ class MainActivity : Activity() {
     }
     override fun onRequestPermissionsResult(requestCode: Int,permissions: Array<out String>,grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==CALENDAR_PERMISSION) calendarGranted()
         if(requestCode==701) { if(page==5 || page==DELIVERY_PAGE) show(page) else refreshLocalStatus() }
+    }
+    @Deprecated("Android document picker")
+    override fun onActivityResult(requestCode: Int,resultCode: Int,data: Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(resultCode==RESULT_OK && data?.data!=null && requestCode in PAIR_PLAN..EXPORT_CALENDAR)
+            syncFile(requestCode,data.data!!)
+        if(resultCode==RESULT_OK && data?.data!=null && requestCode in PLAN_IMPORT..PLAN_CSV)
+            plannerFile(requestCode,data.data!!)
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handleNotificationIntent(intent) }
     private fun handleNotificationIntent(incoming: Intent?) {
         if(incoming?.action==FocusWidgets.OPEN_ACTION) {
-            val page=incoming.getIntExtra("widget_page",0).coerceIn(0,2)
+            if(incoming.getIntExtra("widget_page",0)==TODAY_PAGE) {
+                planner.date=null
+                planner.week=false
+                planner.budget=false
+                planner.original=false
+                planner.viewDate=null
+            }
+            val page=incoming.getIntExtra("widget_page",0).coerceIn(TODAY_PAGE,2)
             setIntent(Intent(this,MainActivity::class.java))
             noticeDialog?.dismiss()
-            if(page==1) openSummaries() else show(page)
+            if(page==1) openSummaries() else show(page,resetScroll=page==TODAY_PAGE)
             return
         }
         val id=LocalNotifier.batchFromIntent(incoming) ?: return

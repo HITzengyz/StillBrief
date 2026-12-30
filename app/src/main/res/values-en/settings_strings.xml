@@ -87,6 +87,8 @@
     <string name="prefs_ai_ok">Connected</string>
     <string name="prefs_delivery_ok">Sent</string>
     <string name="prefs_alerts">Local alerts</string>
+    <string name="history_refreshed">List refreshed</string>
+    <string name="prefs_status_refreshed">Device status refreshed</string>
     <string name="prefs_check_again">Check again</string>
     <string name="prefs_test_provider">Test connection</string>
     <string name="prefs_test_channel">Send test message</string>

@@ -86,6 +86,8 @@
     <string name="prefs_ai_ok">连接正常</string>
     <string name="prefs_delivery_ok">已发送</string>
     <string name="prefs_alerts">本机提醒</string>
+    <string name="history_refreshed">列表已刷新</string>
+    <string name="prefs_status_refreshed">已刷新本机状态</string>
     <string name="prefs_check_again">重新检测</string>
     <string name="prefs_test_provider">测试连接</string>
     <string name="prefs_test_channel">发送测试消息</string>

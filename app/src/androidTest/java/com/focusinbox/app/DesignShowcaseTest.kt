@@ -26,7 +26,7 @@ class DesignShowcaseTest {
         yield(v); if(v is ViewGroup) for(i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))
     }
     private fun navigate(a: MainActivity,page: Int) {
-        main { a.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(page).performClick() }
+        main { a.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(page-TODAY_PAGE).performClick() }
         val end=SystemClock.uptimeMillis()+3000
         var ready=false
         while(!ready && SystemClock.uptimeMillis()<end) {

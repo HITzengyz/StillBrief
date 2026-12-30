@@ -53,6 +53,7 @@
     <item name="mail_pref" type="id"/>
     <item name="dim_black" type="id"/>
     <item name="dim_notes" type="id"/>
+    <item name="pending_history" type="id"/>
     <item name="check_overview" type="id"/>
     <item type="id" name="focus_issue"/>
     <item type="id" name="review_batch"/>
@@ -121,4 +122,12 @@
     <item type="id" name="feedback_noise"/>
     <item type="id" name="feedback_item"/>
     <item type="id" name="feedback_offer"/>
+    <item name="task_follow" type="id"/>
+    <item name="ag_auto" type="id"/>
+    <item name="ag_timeline" type="id"/>
+    <item name="ag_schedule" type="id"/>
+    <item name="ag_budget" type="id"/>
+    <item name="ag_add" type="id"/>
+    <item name="ag_tools" type="id"/>
+    <item type="id" name="desktop_link"/>
 </resources>

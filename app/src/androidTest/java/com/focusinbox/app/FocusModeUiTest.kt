@@ -64,7 +64,7 @@ class FocusModeUiTest {
                 yield(v); if(v is ViewGroup) for(i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))
             }
             ins.runOnMainSync {
-                activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(2).performClick()
+                activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(3).performClick()
             }
             ins.waitForIdleSync()
             activity.openSection(R.id.settings_background)

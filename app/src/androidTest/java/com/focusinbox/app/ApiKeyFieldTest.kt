@@ -51,7 +51,7 @@ class ApiKeyFieldTest {
     private fun action(id: Int)=key().findViewById<ImageButton>(id)
     private fun navigate(index: Int) {
         if(index==0) activity.backFromSection()
-        onMain { (activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(index) as Button).performClick() }
+        onMain { (activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(index-TODAY_PAGE) as Button).performClick() }
         await { onMain { val host=activity.findViewById<FrameLayout>(R.id.page_host); host.childCount==1 && host.getChildAt(0).alpha==1f } }
         if(index==2) activity.openSection(R.id.settings_ai)
     }

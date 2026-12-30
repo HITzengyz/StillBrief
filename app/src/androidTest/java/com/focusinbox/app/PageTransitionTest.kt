@@ -46,12 +46,12 @@ class PageTransitionTest {
     @Test fun slidingTheLensOnlySwitchesPagesOnReleaseAndCancelKeepsTheCurrentPage() {
         val nav=activity.findViewById<ViewGroup>(R.id.page_navigation)
         val host=activity.findViewById<FrameLayout>(R.id.page_host)
-        await { onMain { nav.isLaidOut && nav.getChildAt(0).isSelected } }
+        await { onMain { nav.isLaidOut && nav.getChildAt(1).isSelected } }
         onMain {
             val first=host.getChildAt(0)
             val time=SystemClock.uptimeMillis()
             fun send(action: Int,index: Int) {
-                val tab=nav.getChildAt(index)
+                val tab=nav.getChildAt(index-TODAY_PAGE)
                 val event=MotionEvent.obtain(time,SystemClock.uptimeMillis(),action,
                     (tab.left+tab.right)/2f,nav.height/2f,0)
                 try { nav.dispatchTouchEvent(event) } finally { event.recycle() }
@@ -60,24 +60,24 @@ class PageTransitionTest {
                 send(MotionEvent.ACTION_DOWN,0)
                 send(MotionEvent.ACTION_MOVE,1)
                 send(MotionEvent.ACTION_MOVE,2)
-                assertTrue(nav.getChildAt(0).isSelected)
+                assertTrue(nav.getChildAt(1).isSelected)
                 assertSame(first,host.getChildAt(0))
                 assertEquals(1,host.childCount)
                 send(end,2)
                 if(end==MotionEvent.ACTION_CANCEL) {
-                    assertTrue(nav.getChildAt(0).isSelected)
+                    assertTrue(nav.getChildAt(1).isSelected)
                     assertEquals(1,host.childCount)
                 }
             }
-            assertTrue(nav.getChildAt(2).isSelected)
-            assertFalse(nav.getChildAt(0).isSelected)
+            assertTrue(nav.getChildAt(3).isSelected)
+            assertFalse(nav.getChildAt(1).isSelected)
         }
         await { onMain { host.childCount==1 && activity.findViewById<View>(R.id.settings_ai)!=null } }
     }
     @Test fun lastSettingScrollsClearOfSaveAndFloatingBar() {
         val nav=activity.findViewById<ViewGroup>(R.id.page_navigation)
         val host=activity.findViewById<FrameLayout>(R.id.page_host)
-        onMain { nav.getChildAt(2).performClick() }
+        onMain { nav.getChildAt(3).performClick() }
         await { onMain { host.childCount==1 && activity.findViewById<View>(R.id.settings_ai)!=null } }
         onMain {
             val scroll=views(host).filterIsInstance<ScrollView>().first()
@@ -105,7 +105,7 @@ class PageTransitionTest {
     @Test fun historySwitchKeepsItsHeadingAndDoesNotReplaceThePage() {
         val nav=activity.findViewById<ViewGroup>(R.id.page_navigation)
         val host=activity.findViewById<FrameLayout>(R.id.page_host)
-        onMain { nav.getChildAt(1).performClick() }
+        onMain { nav.getChildAt(2).performClick() }
         await { onMain { host.childCount==1 && host.getChildAt(0).isLaidOut } }
         onMain {
             val page=host.getChildAt(0)
@@ -119,7 +119,7 @@ class PageTransitionTest {
                 assertTrue(headers[index].isAttachedToWindow)
                 assertTrue(headers[index].isSelected)
                 assertFalse(headers[1-index].isSelected)
-                assertTrue(nav.getChildAt(1).isSelected)
+                assertTrue(nav.getChildAt(2).isSelected)
             }
         }
     }
@@ -132,7 +132,7 @@ class PageTransitionTest {
             val header=activity.findViewById<View>(R.id.page_header)
             val nav=activity.findViewById<ViewGroup>(R.id.page_navigation)
             val host=activity.findViewById<FrameLayout>(R.id.page_host)
-            (nav.getChildAt(2) as Button).performClick()
+            (nav.getChildAt(3) as Button).performClick()
             activity.findViewById<View>(R.id.settings_ai).performClick()
             val oldLayer=host.getChildAt(host.childCount-1)
             val api=views(oldLayer).filterIsInstance<EditText>().first()
@@ -140,9 +140,9 @@ class PageTransitionTest {
             activity.findViewById<ViewGroup>(R.id.page_header).getChildAt(0).performClick()
             assertFalse(api.isEnabled)
             assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,oldLayer.importantForAccessibility)
-            (nav.getChildAt(1) as Button).performClick()
             (nav.getChildAt(2) as Button).performClick()
-            assertTrue(nav.getChildAt(2).isSelected)
+            (nav.getChildAt(3) as Button).performClick()
+            assertTrue(nav.getChildAt(3).isSelected)
             assertSame(header,activity.findViewById<View>(R.id.page_header))
             assertSame(nav,activity.findViewById<ViewGroup>(R.id.page_navigation))
             activity.findViewById<View>(R.id.settings_ai).performClick()
@@ -161,14 +161,14 @@ class PageTransitionTest {
         onMain {
             host=activity.findViewById(R.id.page_host)
             val nav=activity.findViewById<ViewGroup>(R.id.page_navigation)
+            (nav.getChildAt(3) as Button).performClick()
             (nav.getChildAt(2) as Button).performClick()
-            (nav.getChildAt(1) as Button).performClick()
             instrumentation.callActivityOnPause(activity)
             assertEquals(1,host.childCount); assertEquals(1f,host.getChildAt(0).alpha,0f)
             assertEquals(0f,host.getChildAt(0).translationX,0f)
             assertEquals(0f,host.getChildAt(0).translationY,0f)
             instrumentation.callActivityOnResume(activity)
-            (nav.getChildAt(2) as Button).performClick()
+            (nav.getChildAt(3) as Button).performClick()
             activity.finish()
         }
         await { onMain { activity.isDestroyed } }

@@ -139,7 +139,7 @@
     <string name="records_busy">Analysis or sending is in progress. Try again later.</string>
     <string name="delete_keys">Delete keys and disable AI</string>
     <string name="delete_keys_title">Delete saved keys?</string>
-    <string name="delete_keys_help">Remove all three providers’ API keys, the Webhook, and the signing secret. Requests already sent cannot be retracted.</string>
+    <string name="delete_keys_help">Remove all three providers’ API keys, the Webhook, and the signing secret, and disconnect the plan server. Requests already sent cannot be retracted.</string>
     <string name="back_settings">Back to settings</string>
     <string name="no_apps">No apps collected yet. Grant notification access first.</string>
     <string name="choose_app_title">Choose an app (exclude all notifications)</string>

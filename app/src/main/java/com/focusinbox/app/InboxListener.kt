@@ -7,10 +7,11 @@ class InboxListener : NotificationListenerService() {
     companion object { @Volatile var connected = false; const val MARKER = NotificationParser.MARKER
         fun shouldCollectPackage(source: String,own: String) = source!=own
     }
-    override fun onListenerConnected() { connected=true; FocusWidgets.refresh(this) }
+    override fun onListenerConnected() { connected=true; DesktopLink.refresh(this); FocusWidgets.refresh(this) }
     private fun disconnected() {
         if(!connected) return
         connected=false
+        DesktopLink.refresh(this)
         Store(this).use { it.listenerInterrupted() }
         FocusWidgets.refresh(this)
     }

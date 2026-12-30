@@ -1,0 +1,30 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical"
+    android:background="@drawable/widget_background" android:padding="6dp">
+    <LinearLayout android:id="@+id/task_box" android:orientation="vertical" android:layout_width="0dp"
+        android:layout_weight="1.6" android:gravity="center" android:layout_height="48dp" android:visibility="gone">
+        <Chronometer android:id="@+id/task_chrono" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="@color/sb_text" android:textSize="16sp" android:maxLines="1"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="17sp" />
+        <TextView android:id="@+id/task_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:textColor="@color/sb_secondary" />
+    </LinearLayout>
+    <Button android:id="@+id/task_slot0" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="48dp" android:text="@string/task_default_work" android:textAllCaps="false"
+        android:minWidth="0dp" android:maxLines="1" android:ellipsize="end" android:padding="2dp"
+        android:textSize="13sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+        android:autoSizeMaxTextSize="15sp" android:background="@drawable/widget_secondary_background"
+        android:layout_marginHorizontal="1dp" android:textColor="@color/sb_accent" />
+    <Button android:id="@+id/task_slot1" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="48dp" android:text="@string/task_default_study" android:textAllCaps="false"
+        android:minWidth="0dp" android:maxLines="1" android:ellipsize="end" android:padding="2dp"
+        android:textSize="13sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+        android:autoSizeMaxTextSize="15sp" android:background="@drawable/widget_secondary_background"
+        android:layout_marginHorizontal="1dp" android:textColor="@color/sb_accent" />
+    <Button android:id="@+id/task_slot2" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="48dp" android:text="@string/task_default_gym" android:textAllCaps="false"
+        android:minWidth="0dp" android:maxLines="1" android:ellipsize="end" android:padding="2dp"
+        android:textSize="13sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+        android:autoSizeMaxTextSize="15sp" android:background="@drawable/widget_secondary_background"
+        android:layout_marginHorizontal="1dp" android:textColor="@color/sb_accent" />
+</LinearLayout>

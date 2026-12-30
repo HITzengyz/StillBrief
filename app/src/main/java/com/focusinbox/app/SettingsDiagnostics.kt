@@ -82,7 +82,12 @@ internal fun MainActivity.confirmTest(mode: TestMode, config: RunConfig, trigger
 
 internal fun MainActivity.diagnosticsPage() {
     subpage(tr(R.string.prefs_diagnostics))
-    quietAction(tr(R.string.prefs_check_again),headerActions,"refresh") { show(CHECK_PAGE) }.apply {
+    quietAction(tr(R.string.prefs_check_again),headerActions,"refresh") {
+        if(activeCheck==null) {
+            show(CHECK_PAGE)
+            android.widget.Toast.makeText(this,tr(R.string.prefs_status_refreshed),android.widget.Toast.LENGTH_SHORT).show()
+        } else toast(tr(R.string.prefs_test_in_progress))
+    }.apply {
         layoutParams=LinearLayout.LayoutParams(-2,-2)
         textSize=13f; minWidth=0; compoundDrawablePadding=dp(6); setPadding(dp(8),0,dp(4),0)
     }
@@ -91,7 +96,7 @@ internal fun MainActivity.diagnosticsPage() {
         val next=group()
         val line=row(next)
         label(tr(issue.reason),15f,true,line).apply {
-            setTextColor(if(issue.reason==R.string.prefs_waiting_retry) palette.waiting else palette.error); layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+            setTextColor(palette.error); layoutParams=LinearLayout.LayoutParams(0,-2,1f)
         }
         quietAction(tr(issue.action),line,"arrow") { issue.open() }.apply {
             textSize=14f; minWidth=0; setPadding(dp(6),0,0,0)
@@ -140,6 +145,7 @@ internal fun MainActivity.diagnosticsPage() {
     service(tr(R.string.prefs_provider_detail,settings.provider.title,settings.model),AI_PAGE,settings.hasKey,settings.lastTest(settings.provider.id))
     val target=settings.destination
     service(targetName(target),DELIVERY_PAGE,target==DeliveryTarget.LOCAL || settings.hasWebhook,settings.lastTest(target.name))
+    pendingHistory(remote)
     testLabel(content)
     saveBar(if(settings.enabled) R.string.prefs_test_all else R.string.prefs_enable) {
         if(!settings.enabled) {

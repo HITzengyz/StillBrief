@@ -1,6 +1,14 @@
 # Privacy ([中文](PRIVACY.md))
 
-**StillBrief has no backend servers. We do not collect, track, or receive any of your personal data.** The entire codebase is open-source and verifiable.
+**The developers do not receive your plans, notifications or keys.** Planning data stays on the device by default. Timer linking does not send plans to AI providers.
+
+Optional sync sends scheduled blocks for all dates, including project names, titles, identifiers and times, to your own server. It stores plans in SQLite. Running the optional OSS backup script also copies plan snapshots to your chosen bucket. The pairing file grants read and write access. The app encrypts the imported credentials. Disconnecting keeps both copies.
+
+Desktop focus linking is on by default after pairing. The server stores a session identifier, timer state, interval, time reference, last contact and acknowledgement. You can disable linking in Settings. Desktop time logs and unscheduled tasks stay local. The desktop app uses system encryption for its pairing credentials.
+
+Calendar access lets StillBrief list writable calendars and update its own events. Event titles and times may be shared by the calendar account you select. Disconnecting leaves existing events in place. An .ics export is a separate copy.
+
+Time logs, reviews, priorities, baseline plans, budgets, templates and auto-start settings are outside the sync scope. Manual JSON and CSV exports exclude API keys and notification text.
 
 Here is where your data goes when using the app:
 

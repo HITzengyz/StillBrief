@@ -455,7 +455,9 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         }
     }
     fun timer(): Timer = readableDatabase.rawQuery("SELECT state,endAt,remaining,token,startAt,mode,intervalMs,roundId,completedRounds,noteIndex,maxRounds,stopAt,clipped FROM timer WHERE id=1",null).use { it.moveToFirst(); Timer(it.getString(0),it.getLong(1),it.getLong(2),it.getLong(3),it.getLong(4),FocusMode.fromStored(it.getString(5)),it.getLong(6),it.getLong(7),it.getLong(8),it.getInt(9),it.getLong(10),it.getLong(11),it.getLong(12)) }
-    private fun writeTimer(t: Timer) { writableDatabase.execSQL("UPDATE timer SET state=?,endAt=?,remaining=?,token=?,startAt=?,mode=?,intervalMs=?,roundId=?,completedRounds=?,noteIndex=?,maxRounds=?,stopAt=?,clipped=? WHERE id=1",arrayOf(t.state,t.end,t.remaining,t.token,t.start,t.mode.name,t.interval,t.roundId,t.completedRounds,t.noteIndex,t.maxRounds,t.stopAt,t.clipped)) }
+    private fun writeTimer(t: Timer) {
+        if(t.state=="IDLE") writableDatabase.delete("meta","name='desktopSession'",null)
+        writableDatabase.execSQL("UPDATE timer SET state=?,endAt=?,remaining=?,token=?,startAt=?,mode=?,intervalMs=?,roundId=?,completedRounds=?,noteIndex=?,maxRounds=?,stopAt=?,clipped=? WHERE id=1",arrayOf(t.state,t.end,t.remaining,t.token,t.start,t.mode.name,t.interval,t.roundId,t.completedRounds,t.noteIndex,t.maxRounds,t.stopAt,t.clipped)) }
     private fun nextToken(t: Timer,now: Long)=maxOf(now,t.token+1)
     // Commit the draw in the same transaction as its timer, including widget and alarm starts.
     private fun nextNote(db: SQLiteDatabase, previous: Int): Int {
@@ -484,6 +486,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
             val resumed=t.copy(state="RUNNING",token=nextToken(t,now)).withRemaining(now,t.remaining+t.clipped)
             writableDatabase.execSQL("UPDATE focus_rounds SET endAt=? WHERE id=?",arrayOf(resumed.end,t.roundId))
             beginSpan(now)
+            focusChanged(TaskAction.RESUME,now)
             writeTimer(resumed); return@transaction resumed
         }
         writableDatabase.execSQL("DELETE FROM notices WHERE batch IS NULL")
@@ -498,6 +501,14 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         beginSpan(now)
         writeTimer(started); started
     }
+    internal fun alignDesktopTimer(edge:Long,now:Long) {
+        val t=timer()
+        val span=Math.floorMod(edge-now-1,t.interval)+1
+        val next=t.copy(token=nextToken(t,now)).withRemaining(now,span)
+        writableDatabase.execSQL("UPDATE focus_rounds SET endAt=? WHERE id=?",arrayOf(next.end,next.roundId))
+        writeTimer(next)
+    }
+
     /** Change how this round ends without resetting its clock or moving its notices. */
     fun changeFocusMode(mode: FocusMode,now: Long=System.currentTimeMillis(),limit: FocusLimit?=null): Timer = transaction {
         advanceLocked(now)
@@ -521,6 +532,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         val paused=t.copy(state="PAUSED",end=0,remaining=(t.end-now).coerceAtLeast(0),token=nextToken(t,now))
         writableDatabase.execSQL("UPDATE focus_rounds SET endAt=0 WHERE id=?",arrayOf(t.roundId))
         endSpan(now)
+        focusChanged(TaskAction.PAUSE,now)
         writeTimer(paused); paused
     }
     fun stopFocus(now: Long=System.currentTimeMillis(),expectedToken: Long?=null): Boolean = transaction {
@@ -529,6 +541,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         if(expectedToken!=null && t.token!=expectedToken) return@transaction false
         if(t.state !in setOf("RUNNING","PAUSED")) return@transaction false
         closeRound(t,now)
+        focusChanged(TaskAction.STOP,now)
         endSpan(now)
         skipOccupiedStarts(now)
         setActivePreset(null)
@@ -571,6 +584,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         }
         recordFinishes(end,start,interval,1+skipped)
         if(finished) {
+            focusChanged(TaskAction.STOP,boundary)
             endSpan(boundary)
             skipOccupiedStarts(boundary)
             setActivePreset(null)

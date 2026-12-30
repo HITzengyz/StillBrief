@@ -23,7 +23,7 @@ import android.widget.LinearLayout
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Keep the three native buttons stationary and move one glass lens behind them. */
+/** Keep the native buttons stationary and move one glass lens behind them. */
 class FocusNavigation(context: Context) : LinearLayout(context) {
     var onTab: ((Int) -> Unit)? = null
     private val palette = Palette(context)
@@ -36,7 +36,7 @@ class FocusNavigation(context: Context) : LinearLayout(context) {
     private val activeInk = if (night) 0xffa1d9ff.toInt() else 0xff0754bc.toInt()
     private val inactiveInk = if (night) 0xffc0cfe6.toInt() else 0xff42536c.toInt()
     private val selectedTint = PorterDuffColorFilter(activeInk, PorterDuff.Mode.SRC_IN)
-    private val tabIcons = listOf("focus","notifications","settings").map { UiSymbols.drawable(context,it,inactiveInk,23) }
+    private val tabIcons = listOf("calendar","focus","notifications","settings").map { UiSymbols.drawable(context,it,inactiveInk,23) }
     private val opaqueBase = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.surface }
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -72,7 +72,7 @@ class FocusNavigation(context: Context) : LinearLayout(context) {
             outlineAmbientShadowColor = 0xff274976.toInt()
             outlineSpotShadowColor = 0xff183b6d.toInt()
         }
-        listOf(R.string.nav_focus, R.string.nav_notices, R.string.nav_settings).forEachIndexed { index, title ->
+        listOf(R.string.nav_today, R.string.nav_focus, R.string.nav_notices, R.string.nav_settings).forEachIndexed { index, title ->
             val tab = Button(context).apply {
                 setText(title)
                 isAllCaps = false
@@ -85,7 +85,7 @@ class FocusNavigation(context: Context) : LinearLayout(context) {
                 background = null
                 setPadding(dp(2), dp(5), dp(2), dp(4))
                 UiMotion.press(this, 0.94f)
-                setOnClickListener { onTab?.invoke(index) }
+                setOnClickListener { onTab?.invoke(index+TODAY_PAGE) }
             }
             addView(tab, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         }
@@ -155,7 +155,7 @@ class FocusNavigation(context: Context) : LinearLayout(context) {
     }
 
     private fun center(i: Int) = getChildAt(i).let { (it.left + it.right) / 2f }
-    private fun indexAt(x: Float) = ((x - center(0)) / (center(1) - center(0))).coerceIn(0f, 2f)
+    private fun indexAt(x: Float) = ((x - center(0)) / (center(1) - center(0))).coerceIn(0f, tabIcons.lastIndex.toFloat())
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {

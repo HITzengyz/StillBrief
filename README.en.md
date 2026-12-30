@@ -1,4 +1,42 @@
-# StillBrief · 息间
+# StillBrief × Shixu · Android 2.17.1
+
+Install this build over the signed StillBrief app to keep your notification rules and focus settings.
+
+## Android calendar
+
+Select **Choose a calendar** to mirror your plans to Android. Make edits on the phone or the web, as calendar changes do not sync back. For a one-time copy, export a single day from **Today → Day plan → •••**, or export all plans from **Calendar and sync**.
+
+## Draw your day
+
+On **Today → Day plan**, hold 9:00 on the left and drag to 11:00. Release to choose a project. Hold the middle of a block to move it or either edge to resize it in 15-minute steps. Pinch to zoom. Use + or Edit block for exact times.
+
+The right column shows actual work. If you sit down at 9:20, tap Start in **Shixu · Agenda** at 9:20. Pauses leave gaps. Drag on the right to log time you missed. Each column has its own total.
+
+To let scheduled blocks run on their own, enable **Settings → Focus and background → Start scheduled tasks automatically**. This applies to future blocks. Busy slots are skipped, even if your current timer is paused. Turning this off leaves any active timer under manual control.
+
+Use the ••• menu to copy yesterday, save or reuse a template, or review your original plan once you start working. Switch to Budgets to allocate time without assigning it a slot.
+
+<p><img src="docs/images/shixu-agenda.png" width="300" alt="Planned and actual work, shown in an Android emulator with sample entries"></p>
+
+In this example, the first writing block was planned for 8:30. The actual work started at 8:45, followed by a sketching break.
+
+## Notification checks
+
+Tap **Start loop** once in the morning to check notifications every 35 minutes, for example. Start a project to track time spent on it. When you switch projects, your next notification check stays on schedule. If your workday has regular hours, you can set a daily schedule on the Focus tab.
+
+To run checks only while working on a task, turn on **Settings → Focus and background → Link focus to tasks**. The next task starts a loop if Focus is idle. Pausing or resuming either timer affects both. Ending the task wraps up the current round. Tap a project name to choose a different interval or skip checks for that project. Existing manual and scheduled sessions stay independent. Turning off linking leaves both timers running separately.
+
+- **Time budget** — Adjust the plan for the day. Choose Done when you finish work early to add unused minutes to free time. End just logs the time. Check weekly targets from Today.
+- **Home screen** — Add the Shixu · Task timer widget. Pick three projects in the widget settings. The widget shows time spent on the active project that day.
+- **Moving your records** — End any active tasks in both apps first. Export JSON from Shixu and use **Settings → Planner backups → Import Shixu JSON** before logging new tasks. Dates already recorded on this phone are kept. This is a one-time transfer.
+
+<p>
+  <img src="docs/images/shixu-today.png" width="236" alt="Project tracking with a separate notification schedule">
+  <img src="docs/images/shixu-focus.png" width="236" alt="Focus and task timers side by side">
+  <img src="docs/images/shixu-settings.png" width="236" alt="Link focus to tasks and import Shixu records">
+</p>
+
+## Notification filtering
 
 **Let AI triage your notifications, so you can actually stay in flow.**
 
@@ -6,7 +44,7 @@ When we're deep in code, reading a paper, or trying to finish a draft, we rarely
 
 **StillBrief** acts as a quiet buffer between your phone and your attention. **Your phone keeps catching notifications during focus sessions, AI reviews them in batches at an interval you set, and you get pinged when there's something worth checking.** If it's all noise, your phone stays silent.
 
-[Download for Android](https://github.com/HITzengyz/StillBrief/releases/latest) · [Quick start](#quick-start) · [中文](README.md)
+[Download Android 2.17.1](https://github.com/HITzengyz/StillBrief/releases/tag/v2.17.1) · [Standalone StillBrief](https://github.com/HITzengyz/StillBrief/releases/tag/v2.13.1) · [Quick start](#quick-start) · [中文](README.md)
 
 ## How it works in practice
 
@@ -74,7 +112,7 @@ Plug in your own OpenAI, Anthropic, or DeepSeek API key. Requests go straight to
 
 ## Quick start
 
-Grab the APK from [Releases](https://github.com/HITzengyz/StillBrief/releases/latest) and install it on Android 8.0 or later. The Focus screen walks you through three steps on first launch. Tap × to skip and pick up later in **Settings**.
+Install `StillBrief-Shixu-2.17.1.apk` on Android 8.0 or later. The Focus screen walks you through three steps on first launch. Tap × to skip and pick up later in **Settings**.
 
 To switch to English, look for **语言 / Language** under **通用** near the bottom of Settings. The screenshots here show the Chinese interface.
 
@@ -164,6 +202,8 @@ Add a name as it appears in notifications to **Priority contacts** for a closer 
 Start on the Focus tab. If a check is waiting for a connection, analysis failed, delivery is uncertain or the listener disconnected, tap the status for details. A quiet round won’t clear an earlier problem.
 
 In **Notifications → Summaries**, tap **Related** to see the originals and expand the rest of the round. Consecutive quiet checks are grouped together. If delivery is uncertain, look in the Feishu group before retrying. **Mark reviewed** removes the warning and keeps the record.
+
+Refresh reloads the current tab and scrolls to the top without resending messages. Settings shows the latest test results separately from older summaries that still need attention. Tap **View summaries** to retry a failed batch or mark it reviewed.
 
 In **Settings → Check status**, tap **Check again** to refresh the device checks. To try the whole route, tap **Run a full test**. Once you confirm, StillBrief sends a fictional meeting request to your chosen AI service and delivers the result to your phone or Feishu group. Your current round stays untouched. Your provider may charge for the test.
 

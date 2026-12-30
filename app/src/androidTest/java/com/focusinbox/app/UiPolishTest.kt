@@ -28,7 +28,7 @@ class UiPolishTest {
     private fun main(block: ()->Unit)=ins.runOnMainSync(block)
     private fun navigate(a: MainActivity,page: Int) {
         if(page!=2 && a.findViewById<View>(R.id.api_key_input)!=null) a.backFromSection()
-        main { a.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(page).performClick() }
+        main { a.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(page-TODAY_PAGE).performClick() }
         val end=SystemClock.uptimeMillis()+3000
         var settled=false
         while(!settled && SystemClock.uptimeMillis()<end) {

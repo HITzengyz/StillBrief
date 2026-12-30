@@ -43,6 +43,19 @@ object UiSymbols {
                         paint.color = blue
                         paint.style = Paint.Style.STROKE
                     }
+                    "playTask", "pauseTask" -> {
+                        drawCircle(12f,12f,9f,paint)
+                        if(name=="playTask") {
+                            paint.style=Paint.Style.FILL
+                            lines(10f,7.8f,16.5f,12f,10f,16.2f,10f,7.8f)
+                            paint.style=Paint.Style.STROKE
+                        } else { lines(10f,9f,10f,15f); lines(14f,9f,14f,15f) }
+                    }
+                    "calendar" -> {
+                        drawRoundRect(3f,5f,21f,21f,3f,3f,paint)
+                        lines(8f,3f,8f,7f); lines(16f,3f,16f,7f); lines(3f,10f,21f,10f)
+                        lines(8f,15f,10.5f,17.5f,16f,13f)
+                    }
                     "focus" -> {
                         drawCircle(12f, 13.5f, 7.5f, paint); lines(9f, 2.5f, 15f, 2.5f)
                         lines(12f, 6f, 12f, 2.5f); lines(12f, 9.5f, 12f, 13.5f, 15f, 13.5f)

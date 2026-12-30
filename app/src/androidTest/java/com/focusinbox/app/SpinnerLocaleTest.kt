@@ -65,7 +65,7 @@ class SpinnerLocaleTest {
     private fun edit(label: Int)=views(content()).filterIsInstance<EditText>().first { it.contentDescription==activity.getString(label) }
     private fun scroll()=views(content()).filterIsInstance<ScrollView>().first()
     private fun openSettings() {
-        onMain { (activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(2) as Button).performClick() }
+        onMain { (activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(3) as Button).performClick() }
         await { onMain { val host=activity.findViewById<FrameLayout>(R.id.page_host); host.childCount==1 && host.getChildAt(0).alpha==1f } }
     }
     private fun chooseLanguage(language: UiLanguage) {
@@ -158,7 +158,7 @@ class SpinnerLocaleTest {
             assertFalse(activity.isDestroyed); assertSame(window,activity.window)
             assertEquals("Settings",(activity.findViewById<ViewGroup>(R.id.page_header).getChildAt(0) as TextView).text.toString())
             val nav=activity.findViewById<ViewGroup>(R.id.page_navigation)
-            assertEquals("Settings",(nav.getChildAt(2) as Button).text.toString()); assertTrue(nav.getChildAt(2).isSelected)
+            assertEquals("Settings",(nav.getChildAt(3) as Button).text.toString()); assertTrue(nav.getChildAt(3).isSelected)
             assertNull(stalePicker.onItemSelectedListener)
             staleListener?.onItemSelected(stalePicker,null,0,0)
             assertEquals(UiLanguage.ENGLISH,Settings(activity).language)
@@ -185,7 +185,7 @@ class SpinnerLocaleTest {
         Assume.assumeTrue(Build.VERSION.SDK_INT>=33)
         openSettings(); chooseLanguage(UiLanguage.ENGLISH)
         val window=onMain { activity.window }
-        onMain { (activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(0) as Button).performClick() }
+        onMain { (activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(1) as Button).performClick() }
         instrumentation.waitForIdleSync()
         val needsChoice=Store(instrumentation.targetContext).use { it.timer().state in setOf("RUNNING","PAUSED") }
         onMain { activity.findViewById<View>(R.id.focus_clock).performClick() }
@@ -203,7 +203,7 @@ class SpinnerLocaleTest {
         await { onMain { activity.resources.configuration.locales[0].language=="zh" && (activity.findViewById<ViewGroup>(R.id.page_header).getChildAt(0) as TextView).text.toString()=="息间" } }
         onMain {
             assertSame(window,activity.window); assertFalse(activity.isDestroyed)
-            assertEquals("专注",(activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(0) as Button).text.toString())
+            assertEquals("专注",(activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(1) as Button).text.toString())
         }
         instrumentation.waitForIdleSync()
         assertNull(activeNode("${instrumentation.targetContext.packageName}:id/duration_exact_input"))

@@ -88,6 +88,7 @@ internal fun MainActivity.widgetPage() {
         render()
         FocusWidgets.refresh(this)
     }
+    entry(group(),R.string.task_slots,icon="calendar") { taskShortcuts() }
     render()
     watchPicker(style,look.style.ordinal) { applyChange(look.copy(style=WidgetStyle.entries[it])) }
     watchPicker(panel,look.panel.ordinal) { applyChange(look.copy(panel=WidgetPanel.entries[it])) }

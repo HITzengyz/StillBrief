@@ -134,6 +134,58 @@ object TimerEngine {
         TimerBackupJob.cancel(c,token)
         WorkManager.getInstance(c).cancelUniqueWork("focus-timer-$token")
     }
+    @Synchronized internal fun desktop(c:Context,command:org.json.JSONObject):String {
+        val result=Store(c).use { db ->
+            val old=db.timer()
+            val ack=db.applyDesktop(command)
+            val next=db.timer()
+            if(old.token!=next.token) {
+                cancel(c,old.token); schedule(c,next); BatchEngine.resume(c); FocusWidgets.refresh(c)
+            }
+            ack
+        }
+        return result
+    }
+    @Synchronized internal fun startLoop(c: Context) {
+        val settings=Settings(c)
+        val timer=Store(c).use { db ->
+            if(db.timer().state!="IDLE") return
+            db.startFocus(settings.minutes,FocusMode.LOOP,limit=settings.focusLimit)
+        }
+        schedule(c,timer); BatchEngine.resume(c); FocusWidgets.refresh(c)
+    }
+    @Synchronized internal fun agendaChanged(c:Context) {
+        val now=System.currentTimeMillis()
+        Store(c).use { db ->
+            val old=db.timer()
+            AgendaAlarm.arm(c,db.applyAgenda(now,Settings(c).minutes))
+            val t=db.timer()
+            if(old.token!=t.token) {
+                cancel(c,old.token); schedule(c,t); BatchEngine.resume(c)
+            }
+        }
+        plannerRevision.incrementAndGet()
+        FocusWidgets.refresh(c)
+    }
+    @Synchronized internal fun task(c: Context,action: TaskAction,project: String,expected: String?,label:String="",event:DatedSlot?=null): Boolean {
+        val changed=Store(c).use { db ->
+            val old=db.timer()
+            val now=System.currentTimeMillis()
+            val applied=db.transaction {
+                if(event!=null && (db.agenda(now).current!=event || event.slot.project!=project)) false
+                else db.taskCommand(action,project,expected,Settings(c).minutes,now,label)
+            }
+            val next=db.timer()
+            if(old.token!=next.token) {
+                cancel(c,old.token)
+                schedule(c,next)
+                BatchEngine.resume(c)
+            }
+            applied
+        }
+        FocusWidgets.refresh(c)
+        return changed
+    }
     @Synchronized fun start(c: Context,durationMinutes: Int?=null,expectedToken: Long?=null) {
         val old=Store(c).use { it.timer() }
         val s=Settings(c)
@@ -184,6 +236,9 @@ object TimerEngine {
         val old=Store(c).use { it.timer() }
         val now=System.currentTimeMillis()
         val current=Store(c).use { db ->
+            val nextBlock=db.applyAgenda(now,Settings(c).minutes)
+            if(AgendaAlarm.edge!=nextBlock) plannerRevision.incrementAndGet()
+            AgendaAlarm.arm(c,nextBlock)
             db.advanceTimer(now=now)
             val next=db.nextSchedule()
             if(next>0) {

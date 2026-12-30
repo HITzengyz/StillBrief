@@ -140,6 +140,7 @@ object FocusWidgets {
         if(wide.isEmpty() && square.isEmpty() && quick.isEmpty() && compact.isEmpty()) {
             needsSteadyFrame=false
             WidgetCountdown.unbind()
+            PlannerWidget.refresh(context,manager)
             return@synchronized
         }
         // Reading a target checks an encrypted credential. Do it once per target per refresh.
@@ -197,6 +198,7 @@ object FocusWidgets {
             manager.updateAppWidget(id,views)
             frames[id]=frame
         }
+        PlannerWidget.refresh(context,manager)
         needsSteadyFrame=animatingCountdown && state.timerState=="RUNNING"
         WidgetCountdown.bind(context, countdowns, if (state.timerState == "RUNNING") state.end else 0L, now,state.span)
     }

@@ -39,9 +39,9 @@ class FocusWidgetTest {
                 }
                 ins.waitForIdleSync()
                 waitFor("Setup status should open Settings") {
-                    activity.findViewById<android.view.ViewGroup>(R.id.page_navigation).getChildAt(2).isSelected
+                    activity.findViewById<android.view.ViewGroup>(R.id.page_navigation).getChildAt(3).isSelected
                 }
-                ins.runOnMainSync { activity.findViewById<android.view.ViewGroup>(R.id.page_navigation).getChildAt(0).performClick() }
+                ins.runOnMainSync { activity.findViewById<android.view.ViewGroup>(R.id.page_navigation).getChildAt(1).performClick() }
             }
         } finally { ins.runOnMainSync { activity.finish() } }
     }
@@ -276,7 +276,14 @@ class FocusWidgetTest {
                 FocusWidgets.command(c,id,WidgetAction.START_45,first.token-1).send()
                 assertEquals(first,Store(c).use { it.timer() })
                 waitFor("Time link is restored after the preset buttons change") {
-                    quick?.findViewById<View>(R.id.widget_time_area)?.hasOnClickListeners()==true
+                    // A RemoteViews reapply first binds the link, then clears it during tap protection.
+                    // Read on the host thread so a half-applied view cannot pass this condition.
+                    var restored=false
+                    ins.runOnMainSync {
+                        restored=quick?.findViewById<View>(R.id.widget_time_area)?.hasOnClickListeners()==true &&
+                            quick?.findViewById<View>(R.id.widget_quick_active)?.visibility==View.VISIBLE
+                    }
+                    restored
                 }
                 ins.runOnMainSync { assertTrue("Preset $preset pause must dispatch",quick!!.findViewById<Button>(R.id.widget_primary).performClick()) }
                 waitFor("Pause should execute directly") { Store(c).use { it.timer().state=="PAUSED" } }
