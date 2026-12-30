@@ -23,6 +23,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings as AndroidSettings
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ImageSpan
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -61,6 +64,8 @@ class MainActivity : Activity() {
     private var lastSummary: TextView?=null
     private var startButton: Button?=null
     private var pauseButton: Button?=null
+    private var dimButton: Button?=null
+    private var dimFocus: DimFocusDialog?=null
     private var restButton: Button?=null
     private var analyzeButton: Button?=null
     private var modeButton: Button?=null
@@ -72,7 +77,11 @@ class MainActivity : Activity() {
     private var captureForm: (() -> SettingsDraft)?=null
     private fun tr(id: Int,vararg args: Any): String = getString(id,*args)
     override fun attachBaseContext(base: Context) { super.attachBaseContext(LocaleHelper.wrap(base)) }
-    override fun onRetainNonConfigurationInstance(): Any { rememberScroll(); return RetainedScreen(page,if(page==2) captureForm?.invoke() ?: savedForm else savedForm,scrollPositions.toMap()) }
+    override fun onRetainNonConfigurationInstance(): Any {
+        rememberScroll()
+        return RetainedScreen(page,if(page==2) captureForm?.invoke() ?: savedForm else savedForm,
+            scrollPositions.toMap(),dimFocus?.session)
+    }
     private val tick=object: Runnable { override fun run() { if(page==0) update(); handler.postDelayed(this,1000) } }
     private val palette get()=Palette(this)
     private val ink get()=palette.text
@@ -94,6 +103,7 @@ class MainActivity : Activity() {
         scrollPositions.putAll(retained?.scrollPositions ?: emptyMap())
         createChrome()
         show(retained?.page ?: 0)
+        retained?.dimSession?.let { showDimFocus(it) }
         handleNotificationIntent(intent)
     }
     override fun onResume() {
@@ -106,8 +116,16 @@ class MainActivity : Activity() {
         if(page==0) update(animateClock=false)
         handler.removeCallbacks(tick); handler.post(tick)
     }
-    override fun onPause() { clock?.settle(); apiKeyField?.conceal(); resumed=false; handler.removeCallbacks(tick); UiMotion.settle(content); pageTransition.finish(); FocusWidgets.refresh(this); super.onPause() }
-    override fun onDestroy() { handler.removeCallbacks(tick); pageTransition.clear(); clearPickers(); dismissDialogs(); captureForm=null; super.onDestroy() }
+    override fun onPause() {
+        dimFocus?.releaseScreen()
+        clock?.settle(); apiKeyField?.conceal(); resumed=false; handler.removeCallbacks(tick)
+        UiMotion.settle(content); pageTransition.finish(); FocusWidgets.refresh(this); super.onPause()
+    }
+    override fun onStop() {
+        if(!isChangingConfigurations) dimFocus?.dismiss()
+        super.onStop()
+    }
+    override fun onDestroy() { handler.removeCallbacks(tick); pageTransition.clear(); clearPickers(); dimFocus?.dismiss(); dismissPageDialogs(); captureForm=null; super.onDestroy() }
     private fun label(text: String,size: Float=15f,bold: Boolean=false,parent: LinearLayout=content): TextView = TextView(this).also {
         it.text=text; it.textSize=size; it.setTextColor(if(size<=13f) palette.secondary else ink); it.setPadding(0,dp(6),0,dp(6)); UiStyle.text(it,if(bold) 600 else 400); parent.addView(it)
     }
@@ -147,6 +165,9 @@ class MainActivity : Activity() {
         root.addView(nav); setContentView(root)
     }
     private fun show(which: Int) {
+        // A system theme change rebuilds the focus page underneath the dim window.
+        if(which!=0) dimFocus?.dismiss()
+        dimButton=null
         val previous=page
         if(::content.isInitialized) UiMotion.settle(content)
         rememberScroll(); clock?.settle(); apiKeyField?.conceal(); apiKeyField=null; clearPickers(); uiGeneration++
@@ -226,9 +247,22 @@ class MainActivity : Activity() {
         }
         center.addView(clock,LinearLayout.LayoutParams(-1,-2))
         label(tr(R.string.design_tap_duration),12f,parent=center).apply { gravity=Gravity.CENTER; setTextColor(palette.secondary); minimumHeight=dp(48); setOnClickListener { editDuration() } }
-        val primary=row()
+        val primary=row().apply { isBaselineAligned=false; gravity=Gravity.TOP; setPadding(0,dp(5),0,0) }
         startButton=button(tr(R.string.timer_start),primary,primary=true) { TimerEngine.start(this); show(0) }
         pauseButton=button(tr(R.string.timer_pause),primary,primary=true) { TimerEngine.pause(this); show(0) }
+        for (action in listOf(startButton,pauseButton)) {
+            action?.layoutParams=LinearLayout.LayoutParams(0,-1,1f)
+        }
+        dimButton=button(tr(R.string.dim_start),primary) {
+            if(startButton?.visibility==View.VISIBLE) TimerEngine.start(this)
+            val timer=Store(this).use { it.timer() }
+            if(timer.state=="RUNNING" && dimFocus==null) showDimFocus(DimFocusDialog.Session(timer.roundId))
+            update(animateClock=false)
+        }.apply {
+            id=R.id.dim_focus
+            layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(10) }
+            setPadding(dp(6),dp(10),dp(6),dp(10))
+        }
         restButton=quietAction(tr(R.string.design_end),icon="") { TimerEngine.rest(this); show(0); toast(tr(R.string.batch_started)) }.apply {
             gravity=Gravity.CENTER; setTextColor(palette.secondary); contentDescription=tr(R.string.timer_rest)
             setCompoundDrawables(null,null,null,null)
@@ -250,6 +284,33 @@ class MainActivity : Activity() {
         lastSummary=label("",16f).apply { setPadding(0,0,0,dp(8)); setLineSpacing(dp(3).toFloat(),1f) }
         focusAlerts=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; content.addView(focusAlerts)
         update()
+    }
+    private fun showDimFocus(session: DimFocusDialog.Session) {
+        val dialog=DimFocusDialog(this,session)
+        dimFocus=dialog
+        dialog.setOnDismissListener {
+            if(dimFocus===dialog) {
+                dimFocus=null
+                if(resumed && page==0) update(animateClock=false)
+            }
+        }
+        dialog.show()
+    }
+    private fun updateDimButton(state: String) {
+        val button=dimButton ?: return
+        if(button.tag==state) return
+        button.tag=state
+        val label=tr(when(state) {
+            "RUNNING" -> R.string.dim_enter
+            "PAUSED" -> R.string.dim_resume
+            else -> R.string.dim_start
+        })
+        button.contentDescription=label
+        val moon=UiSymbols.drawable(this,"moon",green,18)
+        val alignment=if(Build.VERSION.SDK_INT>=29) ImageSpan.ALIGN_CENTER else ImageSpan.ALIGN_BOTTOM
+        button.text=SpannableString("\uFFFC\u2002$label").apply {
+            setSpan(ImageSpan(moon,alignment),0,1,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
     }
     private fun chooseFocusMode() {
         val timer=Store(this).use { it.timer() }
@@ -284,6 +345,7 @@ class MainActivity : Activity() {
         Store(this).use { db ->
             var t=db.timer()
             if(t.state=="RUNNING" && t.end<=System.currentTimeMillis()) { TimerEngine.finish(this,t.token); t=db.timer() }
+            dimFocus?.takeIf { it.isShowing }?.let { if(resumed) it.render(t,db); return }
             val millis=when(t.state) { "RUNNING" -> (t.end-System.currentTimeMillis()).coerceAtLeast(0); "PAUSED" -> t.remaining; else -> settings.minutes*60_000L }
             val mode=if(t.state=="IDLE") settings.focusMode else t.mode
             modeButton?.apply {
@@ -294,6 +356,7 @@ class MainActivity : Activity() {
             analyzeButton?.apply { isEnabled=t.state!="IDLE" && db.pendingCount()>0; alpha=if(isEnabled) 1f else 0.45f }
             startButton?.apply { visibility=if(t.state=="RUNNING") View.GONE else View.VISIBLE; text=if(t.state=="PAUSED") tr(R.string.timer_resume) else tr(R.string.timer_start) }
             pauseButton?.visibility=if(t.state=="RUNNING") View.VISIBLE else View.GONE
+            updateDimButton(t.state)
             restButton?.visibility=if(t.state=="IDLE") View.GONE else View.VISIBLE
             val sec=(millis+999)/1000; clock?.apply { setCountdown("%02d:%02d".format(sec/60,sec%60),animateClock && t.state=="RUNNING"); contentDescription=text.toString()+" · "+tr(R.string.timer_adjust_description) }
             status?.text=when(t.state) {
@@ -765,7 +828,7 @@ class MainActivity : Activity() {
     }
     private fun rememberScroll() { pageScroll?.let { scrollPositions[page]=it.scrollY } }
     private fun clearPickers() { settingsPickers.forEach { it.onItemSelectedListener=null }; settingsPickers.clear() }
-    private fun dismissDialogs() {
+    private fun dismissPageDialogs() {
         durationSheet?.dismiss(); durationSheet=null
         dialogs.toList().forEach { it.dismiss() }; dialogs.clear(); noticeDialog=null
     }
@@ -790,6 +853,8 @@ class MainActivity : Activity() {
         // Accessing decorView installs it before PhoneWindow resolves its insets controller.
         val decor=window.decorView
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(palette.background))
+        // Replacing the window background can clear the system-bar padding on a singleTop resume.
+        decor.requestApplyInsets()
         window.statusBarColor=palette.background; window.navigationBarColor=palette.background
         if(Build.VERSION.SDK_INT>=30) {
             val appearance=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
@@ -807,7 +872,7 @@ class MainActivity : Activity() {
         appliedLanguage=language
         rememberScroll()
         if(page==2) savedForm=captureForm?.invoke() ?: savedForm
-        captureForm=null; clearPickers(); dismissDialogs(); uiGeneration++
+        captureForm=null; clearPickers(); dismissPageDialogs(); uiGeneration++
         pageTransition.clear(); pageScroll=null
         createChrome(); show(page)
     }

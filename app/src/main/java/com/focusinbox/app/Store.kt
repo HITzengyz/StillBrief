@@ -155,6 +155,11 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     private val batchJoin="batches b LEFT JOIN focus_rounds r ON r.id=b.roundId"
     private fun batch(c: Cursor)=Batch(c.getLong(0),c.getString(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),DeliveryTarget.fromStored(c.getString(6)),c.getLong(7),c.getLong(8),c.getLong(9),FocusMode.fromStored(c.getString(10)),c.getString(11))
     fun batches(): List<Batch> = readBatches("SELECT $batchColumns FROM $batchJoin ORDER BY b.id DESC LIMIT 80")
+    fun hasPendingSummary(roundId: Long): Boolean = readableDatabase.rawQuery(
+        """SELECT 1 FROM batches WHERE roundId=? AND state IN
+           ('QUEUED','ANALYZING','WAITING_RETRY','RETRY_ANALYZING','READY','SENDING') LIMIT 1""",
+        arrayOf(roundId.toString())
+    ).use { it.moveToFirst() }
     fun claimableBatches(): List<Batch> = readBatches("SELECT $batchColumns FROM $batchJoin WHERE b.state IN ('QUEUED','WAITING_RETRY','READY') ORDER BY b.id")
     private fun readBatches(sql: String)=readableDatabase.rawQuery(sql,null).use { c -> buildList { while(c.moveToNext()) add(batch(c)) } }
     fun feishuEchoes(): List<String> = readableDatabase.rawQuery("SELECT message FROM batches WHERE target='FEISHU' AND state IN ('SENDING','DONE','UNCERTAIN') AND message<>''",null).use { c -> buildList { while(c.moveToNext()) add(c.getString(0)) } }

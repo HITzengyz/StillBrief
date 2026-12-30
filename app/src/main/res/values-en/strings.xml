@@ -11,6 +11,17 @@
     <string name="timer_start">Start focus</string>
     <string name="timer_resume">Resume focus</string>
     <string name="timer_pause">Pause timer</string>
+    <string name="dim_start">Start dimmed</string>
+    <string name="dim_enter">Dim screen</string>
+    <string name="dim_resume">Resume dimmed</string>
+    <string name="dim_hint">Your screen stays on and unlocked. Tap for controls.</string>
+    <string name="dim_controls">Show or hide dim screen controls</string>
+    <string name="dim_hide_clock">Go black</string>
+    <string name="dim_show_clock">Keep timer on</string>
+    <string name="dim_exit">Exit dim view</string>
+    <string name="dim_processing">Checking notifications</string>
+    <string name="dim_finished">Focus complete</string>
+    <string name="dim_return">Tap to return to Focus</string>
     <string name="timer_rest">End focus and analyze</string>
     <string name="analyze_now">Analyze pending notices this round</string>
     <string name="batch_started">Focus ended. Collected notices are being processed.</string>

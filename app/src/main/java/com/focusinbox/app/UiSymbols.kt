@@ -49,6 +49,13 @@ object UiSymbols {
                     }
                     "back" -> { lines(14f, 5f, 7f, 12f, 14f, 19f); lines(7f, 12f, 21f, 12f) }
                     "down" -> lines(6f, 9f, 12f, 15f, 18f, 9f)
+                    "moon" -> drawPath(Path().apply {
+                        moveTo(20.5f, 14.2f)
+                        cubicTo(13.8f, 16.3f, 7.7f, 10.2f, 9.8f, 3.5f)
+                        cubicTo(5.6f, 4.6f, 2.9f, 8.5f, 3.4f, 12.9f)
+                        cubicTo(4.4f, 22.1f, 17.9f, 23.6f, 20.5f, 14.2f)
+                        close()
+                    }, paint)
                     "more" -> { paint.style=Paint.Style.FILL; for (y in listOf(5f,12f,19f)) drawCircle(12f,y,1.2f,paint); paint.style=Paint.Style.STROKE }
                     "chevron" -> lines(9f, 6f, 15f, 12f, 9f, 18f)
                     "arrow" -> { lines(5f, 12f, 19f, 12f); lines(13f, 6f, 19f, 12f, 13f, 18f) }

@@ -130,6 +130,14 @@ Flip your phone face down. If nothing pops up, you're good to keep going.
   <img src="docs/images/duration.png" width="280" alt="Circular duration selector and minute presets">
 </p>
 
+### Do summaries arrive late when your phone locks?
+
+With your phone on your desk, tap **Start dimmed**. If the timer is already running, tap **Dim screen** to keep going. StillBrief stays in the foreground at low brightness, which can help if your phone pauses network access when it sleeps.
+
+The countdown moves once a minute to reduce screen wear. Tap the screen and choose **Go black** to hide the digits too. Tap again to check the time. **Exit dim view** restores your usual brightness and leaves the timer running.
+
+Your phone stays unlocked and uses more power than it would with the screen off. Locking your phone or switching apps exits this view. **Auto-repeat** keeps it across rounds. **Single** lets the screen sleep once the summary finishes, allowing up to three extra minutes.
+
 ## Control focus from your home screen
 
 Long-press an empty area of your home screen, find **StillBrief** in the widget picker, and add **2×1 Compact focus**, **2×1 Quick focus**, the **4×1 bar**, or the **2×2 tile**.

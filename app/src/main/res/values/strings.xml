@@ -11,6 +11,17 @@
     <string name="timer_start">开始专注</string>
     <string name="timer_resume">继续专注</string>
     <string name="timer_pause">暂停计时</string>
+    <string name="dim_start">暗屏专注</string>
+    <string name="dim_enter">进入暗屏</string>
+    <string name="dim_resume">暗屏继续</string>
+    <string name="dim_hint">手机保持解锁，轻点屏幕可唤出按钮</string>
+    <string name="dim_controls">显示或隐藏暗屏操作</string>
+    <string name="dim_hide_clock">切换到全黑</string>
+    <string name="dim_show_clock">常显倒计时</string>
+    <string name="dim_exit">退出暗屏</string>
+    <string name="dim_processing">正在整理通知</string>
+    <string name="dim_finished">本轮结束</string>
+    <string name="dim_return">轻点返回专注页</string>
     <string name="timer_rest">结束专注并分析</string>
     <string name="analyze_now">立即分析本轮待处理通知</string>
     <string name="batch_started">专注已结束，已收集的本轮通知正在处理</string>
