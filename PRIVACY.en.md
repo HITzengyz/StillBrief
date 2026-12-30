@@ -26,4 +26,10 @@ Here is where your data goes when using the app:
 7. **Daily schedules and review cards**
    A saved daily window uses its own destination when it starts. Focus times and the review history are kept on the phone. Sharing creates a PNG with dates, hours and counts in the app cache. You choose the receiving app in Android’s share sheet.
 
+8. **Urgent alerts**
+   This is off by default. When enabled, a local check flags potentially urgent notifications during the countdown. Only those get a separate request to your chosen AI provider, with the notification, current time, next check time and a flag indicating a priority contact. The contact list stays on your phone. Confirmed alerts send the original app name, title and text to the phone or Feishu group chosen for the round. Everyone in the group can see that text.
+
+9. **Message feedback**
+   Your ratings stay on your phone and are deleted with the corresponding notifications. Suggestions are calculated locally. Only rules you save take effect. To remove a saved rule, go to **Settings → Message filters → My reminder rules**. Undoing a rating leaves saved rules in place.
+
 **A quick heads-up:** Always use a trusted AI provider, and double-check the URL if you are routing requests through a custom or third-party proxy endpoint.

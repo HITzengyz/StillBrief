@@ -146,11 +146,24 @@ By default, matches go into the next summary. Turn on **Alert immediately** to s
 
 <p><img src="docs/images/runtime/watch-en.png" width="270" alt="A watch for a meeting change in WeChat with an immediate alert"></p>
 
+### What if a message can’t wait?
+
+It’s 15:05 and your next check is at 15:35. Your advisor asks for a draft by 15:20. You’d want to see that one early.
+
+Go to **Settings → Urgent alerts** and turn on **Allow early alerts**. StillBrief looks for deadlines and urgent wording on your phone. Only likely candidates get a separate AI check. If the request can’t wait, the original text goes to this round’s phone or Feishu destination. The timer keeps running and the same message stays out of the next brief.
+
+Add a name as it appears in notifications to **Priority contacts** for a closer look at requests from that person. Casual chats can still wait. Urgent alerts are off by default and may cost extra API calls. Checks pause with the timer. If the AI is unreachable, the message stays in the regular round.
+
+<p>
+  <img src="docs/images/runtime/still-urgent-en.png" width="260" alt="Urgent alerts and priority contacts">
+  <img src="docs/images/runtime/still-summary-en.png" width="260" alt="Sample chat about an urgent visit followed by a regular meeting brief">
+</p>
+
 ### Why didn’t I get a summary?
 
 Start on the Focus tab. If a check is waiting for a connection, analysis failed, delivery is uncertain or the listener disconnected, tap the status for details. A quiet round won’t clear an earlier problem.
 
-In **Notifications → Summaries**, you’ll see the original messages under each summary. Tap **Related** to see the rest of the round. Consecutive quiet checks are grouped together. If delivery is uncertain, look in the Feishu group before retrying. **Mark reviewed** removes the warning and keeps the record.
+In **Notifications → Summaries**, tap **Related** to see the originals and expand the rest of the round. Consecutive quiet checks are grouped together. If delivery is uncertain, look in the Feishu group before retrying. **Mark reviewed** removes the warning and keeps the record.
 
 In **Settings → Check status**, tap **Check again** to refresh the device checks. To try the whole route, tap **Run a full test**. Once you confirm, StillBrief sends a fictional meeting request to your chosen AI service and delivers the result to your phone or Feishu group. Your current round stays untouched. Your provider may charge for the test.
 
@@ -213,6 +226,15 @@ Choose **Light**, **Dark**, or **System default** under **Settings → Appearanc
 ### Which messages should make the cut?
 
 In **Settings → Message filters**, choose **More** or **Less** for group chats and for email and texts. Waiting for the date of your next lab meeting? Add that as a preference and tap **Save preferences**. Identified direct messages and missed calls are kept by default.
+
+Did the lab’s coffee order make it into your brief again? Tap **Feedback** under that round in **Notifications → Summaries**. Pick the message and choose **I don’t need this**. If a request went missing, look under **Left out** and tap **This matters to me**.
+
+Give three different messages in the same conversation the same rating in a row and StillBrief will suggest a rule. For a chatty group, try **Group mentions only**. Enter your nickname and check the preview before saving. It keeps mentions of you and everyone that are visible in the notification. You can revisit a message to undo your rating.
+
+<p>
+  <img src="docs/images/runtime/still-pick-en.png" width="260" alt="Choose a message from the brief or one that was left out">
+  <img src="docs/images/runtime/still-offer-en.png" width="260" alt="Preview a rule for group mentions before saving">
+</p>
 
 Long-press a notification to **Always include in summaries**, **Mute for today**, or **Mute in summaries** until you remove the rule. You can preview matches against up to 100 recent notifications before saving. Muted originals stay on your phone. Remove a rule under **Settings → Message filters → My reminder rules**.
 

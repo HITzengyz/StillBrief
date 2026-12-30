@@ -134,7 +134,7 @@
     <string name="retention_help">Delivered and empty results stay for 30 days. Pending, failed and uncertain results stay until you delete them.</string>
     <string name="delete_records">Delete local notification records</string>
     <string name="delete_records_title">Permanently delete local records?</string>
-    <string name="delete_records_help">This cannot be undone. Settings, filters, and keys remain. Deletion is unavailable while analysis or sending is in progress.</string>
+    <string name="delete_records_help">This permanently deletes notifications, summaries, feedback and daily reviews. Settings, saved rules and keys will stay.</string>
     <string name="records_deleted">Records deleted</string>
     <string name="records_busy">Analysis or sending is in progress. Try again later.</string>
     <string name="delete_keys">Delete keys and disable AI</string>

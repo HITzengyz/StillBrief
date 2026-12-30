@@ -33,6 +33,12 @@ class Settings(context: Context, prefsName: String = "settings") {
     val destination: DeliveryTarget get() = DeliveryTarget.fromStored(prefs.getString("destination",DeliveryTarget.LOCAL.name)!!)
     val provider: Provider get() = Provider.fromId(prefs.getString("provider",Provider.DEEPSEEK.id)!!)
     var enabled: Boolean get() = prefs.getBoolean("enabled", false); set(v) { synchronized(lock) { prefs.edit().putBoolean("enabled", v).commit() } }
+    var urgentAlerts: Boolean
+        get()=prefs.getBoolean("urgentAlerts",false)
+        set(value) { prefs.edit().putBoolean("urgentAlerts",value).apply() }
+    var urgentNames: Set<String>
+        get()=prefs.getStringSet("urgentNames",emptySet()).orEmpty().toSet()
+        set(value) { prefs.edit().putStringSet("urgentNames",value).apply() }
     var forwardCodes: Boolean get() = prefs.getBoolean("forwardCodes",false); set(v) { synchronized(lock) { prefs.edit().putBoolean("forwardCodes",v).commit() } }
     val codesActive: Boolean get() = VerificationCodes.active(forwardCodes,destination)
     fun codeDeliveryConfig(): RunConfig = synchronized(lock) {
@@ -143,7 +149,7 @@ class Settings(context: Context, prefsName: String = "settings") {
         prefs.edit().putString(name,if(value.isBlank()) null else encrypt(value)).commit()
     }
     fun clearSecrets() = synchronized(lock) {
-        val editor=prefs.edit().remove("key").remove("hook").remove("sign").putBoolean("enabled",false).putBoolean("forwardCodes",false)
+        val editor=prefs.edit().remove("key").remove("hook").remove("sign").putBoolean("enabled",false).putBoolean("forwardCodes",false).remove("urgentAlerts")
         Provider.entries.forEach { editor.remove("provider.${it.id}.key").test(it.id,null) }
         DeliveryTarget.entries.forEach { editor.test(it.name,null) }
         editor.commit()

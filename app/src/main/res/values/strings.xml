@@ -133,7 +133,7 @@
     <string name="retention_help">已送达和无需提醒的记录保留 30 天。待处理、失败和送达结果未知的记录会保留到手动删除。</string>
     <string name="delete_records">删除本机通知记录</string>
     <string name="delete_records_title">永久删除本机通知和批次？</string>
-    <string name="delete_records_help">此操作不可撤销。设置、过滤规则和密钥会保留。正在分析或发送时禁止删除。</string>
+    <string name="delete_records_help">通知、摘要、反馈和每日回顾都会删除，无法撤销。设置、已保存的规则和密钥会保留。</string>
     <string name="records_deleted">已清除</string>
     <string name="records_busy">当前正在分析或发送，请稍后再试</string>
     <string name="delete_keys">删除密钥并关闭 AI 分析</string>

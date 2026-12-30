@@ -96,6 +96,7 @@ object UiSymbols {
                         drawRoundRect(3f,14f,10f,21f,2f,2f,paint)
                         drawRoundRect(14f,14f,21f,21f,2f,2f,paint)
                     }
+                    "bolt" -> lines(13f,2f,4f,14f,11f,14f,10f,22f,20f,9f,13f,9f,13f,2f)
                     "pulse" -> lines(2f,12f,7f,12f,10f,4f,14f,20f,17f,12f,22f,12f)
                     "plus" -> { lines(12f,5f,12f,19f); lines(5f,12f,19f,12f) }
                     "back" -> { lines(14f, 5f, 7f, 12f, 14f, 19f); lines(7f, 12f, 21f, 12f) }

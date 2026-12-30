@@ -12,11 +12,23 @@ internal data class NoticeMatch(val pkg: String, val app: String, val title: Str
         (words.isEmpty() || words.any { n.body.contains(it,true) || n.title.contains(it,true) })
 }
 
-internal enum class Feedback { KEEP, TODAY, MUTE }
+internal enum class Feedback { KEEP, TODAY, MUTE, MENTIONS }
+
+private val mentionsMe=Regex("""(?:@|＠)(?:了?[我你]|所有人|全体成员|大家|(?:all|everyone|you|me)\b)|提(?:到|及)了?[我你]|\bmentioned you\b""",RegexOption.IGNORE_CASE)
+internal fun NoticeMatch.isGroup(n: Notice)=n.kind=="group" && title.isNotBlank() && pkg==n.pkg &&
+    n.title.trim().equals(title.trim(),ignoreCase=true)
+internal fun NoticeMatch.mentioned(n: Notice): Boolean {
+    val text=n.body.replace('＠','@')
+    return mentionsMe.containsMatchIn(text) || words.any {
+        val name=it.trimStart('@','＠').trim()
+        name.isNotEmpty() && text.contains("@$name",ignoreCase=true)
+    }
+}
 
 internal data class MessageRule(val match: NoticeMatch,val action: Feedback,val id: Long=0,
     val startsAt: Long=0,val expiresAt: Long=0) {
-    fun applies(n: Notice)=(expiresAt==0L || n.at in startsAt until expiresAt) && match.matches(n)
+    fun applies(n: Notice)=(expiresAt==0L || n.at in startsAt until expiresAt) &&
+        (if(action==Feedback.MENTIONS) match.isGroup(n) else match.matches(n))
 
     companion object {
         fun today(match: NoticeMatch,now: Long,zone: ZoneId=ZoneId.systemDefault()): MessageRule {
@@ -31,7 +43,9 @@ internal data class MessageRule(val match: NoticeMatch,val action: Feedback,val 
 internal fun applyFeedback(notices: List<Notice>,orderedRules: List<MessageRule>): List<Notice> {
     if(orderedRules.isEmpty()) return notices
     return notices.mapNotNull { n ->
-        when(orderedRules.firstOrNull { it.applies(n) }?.action) {
+        val rule=orderedRules.firstOrNull { it.applies(n) }
+        when(rule?.action) {
+            Feedback.MENTIONS -> if(rule.match.mentioned(n)) n.copy(forceKeep=true) else null
             Feedback.KEEP -> n.copy(forceKeep=true)
             Feedback.TODAY,Feedback.MUTE -> null
             null -> n

@@ -83,6 +83,16 @@ class LocalNotifierTest {
         }
         assertEquals(1,posts); assertEquals(ErrorCode.LOCAL_NOTIFICATIONS_DISABLED,error.code)
     }
+    @Test fun urgentPostIsIdentifiableButPublicLockScreenPreviewHasNoOriginalText() {
+        val body="Alex · Please call now"
+        LocalNotifier.post(context,1234,body,UiLanguage.ENGLISH,{ LocalNoticeStatus.READY },{ _,_,notice ->
+            assertEquals("Urgent alerts",notice.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            assertEquals(body,notice.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
+            assertFalse(notice.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("Alex"))
+            assertEquals(1234L,LocalNotifier.batchFromIntent(LocalNotifier.openIntent(context,1234)))
+        },urgent=true)
+    }
+
     @Test fun actualNotificationIsPublishedAndOwnPackageCannotBeCollected() {
         val manager=context.getSystemService(NotificationManager::class.java)
         val batch=9223372036854000000L

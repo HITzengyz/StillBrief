@@ -180,6 +180,13 @@ internal fun MainActivity.preferences() {
         else -> tr(R.string.prefs_no_rules)
     }
     entry(processing,R.string.prefs_filters,filterValue,"filter",R.id.settings_filters) { show(3) }
+    val urgent=when {
+        !settings.urgentAlerts -> R.string.disabled
+        !settings.enabled -> R.string.urgent_paused
+        else -> R.string.enabled
+    }
+    entry(processing,R.string.urgent_title,tr(urgent),"bolt",R.id.urgent_settings,
+        if(urgent==R.string.enabled) palette.success else palette.secondary) { show(URGENT_PAGE) }
     if(settings.destination==DeliveryTarget.FEISHU) {
         switchRow(processing,R.string.codes_enable,settings.forwardCodes,R.id.code_switch,"send") { toggle,on ->
             if(!on) { settings.forwardCodes=false; show(2) }

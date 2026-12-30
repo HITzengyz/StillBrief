@@ -89,6 +89,24 @@ class FocusLimitTest {
         db.removePreset(id)
         assertEquals(0L,db.nextSchedule())
     }
+    @Test fun rebootAfterSeveralDaysResumesOnlyAnOpenDailyWindowOnce() {
+        val original=db.savePreset(plan,at(8))
+        assertFalse(db.runSchedules(at(8,30,3)) { true })
+        assertTrue(db.runSchedules(at(10,10,5)) { true })
+        assertEquals(at(10,10,5),db.timer().start)
+        assertEquals(at(12,0,5),db.timer().stopAt)
+        assertEquals(at(9,0,6),db.nextSchedule())
+        db.stopFocus(at(10,30,5))
+        assertFalse(db.runSchedules(at(11,0,5)) { true })
+        db.removePreset(original)
+        db.savePreset(plan.copy(startMinute=22*60,limit=FocusLimit(until=60)),at(16,0,6))
+        assertTrue(db.runSchedules(at(0,20,10)) { true })
+        assertEquals(at(1,0,10),db.timer().stopAt)
+        db.advanceTimer(now=at(1,0,10))
+        assertFalse(db.runSchedules(at(1,0,12)) { true })
+        assertEquals("IDLE",db.timer().state)
+    }
+
     @Test fun consecutiveWindowsAndClockChange() {
         db.savePreset(plan,at(7))
         db.savePreset(plan.copy(startMinute=14*60,limit=FocusLimit(until=18*60)),at(7))

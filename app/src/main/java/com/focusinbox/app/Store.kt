@@ -6,8 +6,10 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-data class Batch(val id: Long, val state: String, val created: Long, val message: String, val error: String, val ids: String,val target: DeliveryTarget=DeliveryTarget.FEISHU,val roundId: Long=0,val roundStart: Long=0,val roundEnd: Long=0,val mode: FocusMode=FocusMode.SINGLE,val instantKey: String="",val watchNow: Boolean=false)
-class Store(context: Context, databaseName: String = "inbox.db", private val legacyExcluded: Set<String> = Settings(context).excluded,private val targetProvider: ()->DeliveryTarget = { Settings(context).destination }) : SQLiteOpenHelper(context, databaseName, null, 8) {
+data class Batch(val id: Long, val state: String, val created: Long, val message: String, val error: String, val ids: String,val target: DeliveryTarget=DeliveryTarget.FEISHU,val roundId: Long=0,val roundStart: Long=0,val roundEnd: Long=0,val mode: FocusMode=FocusMode.SINGLE,val instantKey: String="",val watchNow: Boolean=false,val urgentNow: Boolean=false) {
+    val direct get()=watchNow || urgentNow
+}
+class Store(context: Context, databaseName: String = "inbox.db", private val legacyExcluded: Set<String> = Settings(context).excluded,private val targetProvider: ()->DeliveryTarget = { Settings(context).destination }) : SQLiteOpenHelper(context, databaseName, null, 9) {
     companion object {
         private val lock = Any()
         // Active pages refresh on committed changes, without polling the whole history.
@@ -16,7 +18,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     }
     private val appContext=context.applicationContext
     private val columns="id,nkey,pkg,app,title,body,at,kind,hidden,summary,sourceTime,ongoing,channelId,"+
-        "EXISTS(SELECT 1 FROM watch_hits WHERE noticeId=notices.id)"
+        "EXISTS(SELECT 1 FROM watch_hits WHERE noticeId=notices.id AND urgent=0)"
     private val visible="NOT EXISTS (SELECT 1 FROM filters f WHERE f.pkg=notices.pkg AND (f.kind='app' OR (f.kind='body' AND f.value=notices.body) OR (f.kind='channel' AND f.value=notices.channelId)))"
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE notices(id INTEGER PRIMARY KEY AUTOINCREMENT, nkey TEXT NOT NULL, pkg TEXT NOT NULL, app TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, hidden INTEGER NOT NULL, summary INTEGER NOT NULL, sourceTime INTEGER NOT NULL DEFAULT 0, ongoing INTEGER NOT NULL DEFAULT 0, channelId TEXT NOT NULL DEFAULT '', fingerprint TEXT NOT NULL, batch INTEGER, roundId INTEGER NOT NULL DEFAULT 0)")
@@ -30,6 +32,12 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         createCodeNotifications(db)
         createFocusTools(db)
         createSessionTools(db)
+        createTriageTables(db)
+    }
+    private fun createTriageTables(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE watch_hits ADD COLUMN urgent INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("""CREATE TABLE reminder_feedback(id INTEGER PRIMARY KEY AUTOINCREMENT,
+            noticeId INTEGER NOT NULL UNIQUE, choice TEXT NOT NULL)""")
     }
     private fun createSessionTools(db: SQLiteDatabase) {
         db.execSQL("ALTER TABLE timer ADD COLUMN maxRounds INTEGER NOT NULL DEFAULT 0")
@@ -62,10 +70,11 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         db.execSQL("CREATE TABLE code_notifications(nkey TEXT PRIMARY KEY,batchId INTEGER NOT NULL)")
     }
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        check(old in 1..7 && new==8) { "Unsupported database migration" }
+        check(old in 1..8 && new==9) { "Unsupported database migration" }
         if(old<6) upgradeToSix(db,old)
         if(old<7) createFocusTools(db)
-        createSessionTools(db)
+        if(old<8) createSessionTools(db)
+        createTriageTables(db)
     }
     private fun upgradeToSix(db: SQLiteDatabase,old: Int) {
         // Empty rounds are pruned, so older versions cannot reconstruct a session count.
@@ -157,12 +166,12 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     /** The listener's acceptance timestamp is chosen under the same lock as round closing. */
     fun collect(n: Notice): Boolean = synchronized(lock) { insert(n.copy(at=System.currentTimeMillis())) }
     fun insert(n: Notice): Boolean = accept(n,n,false).collected
-    internal data class Intake(val collected: Boolean=false,val immediate: Long?=null)
-    internal fun receive(notice: Notice,latest: Notice,enabled: Boolean): Intake = synchronized(lock) {
-        accept(notice.copy(at=System.currentTimeMillis()),latest,enabled)
+    internal data class Intake(val collected: Boolean=false,val immediate: Long?=null,val urgentId: Long?=null)
+    internal fun receive(notice: Notice,latest: Notice,enabled: Boolean,urgentNames: Set<String>?=null): Intake = synchronized(lock) {
+        accept(notice.copy(at=System.currentTimeMillis()),latest,enabled,urgentNames)
     }
     /** Deduplication, delivery and assignment to the round share a single transaction. */
-    internal fun accept(notice: Notice,latest: Notice,enabled: Boolean): Intake = transaction {
+    internal fun accept(notice: Notice,latest: Notice,enabled: Boolean,urgentNames: Set<String>?=null): Intake = transaction {
         advanceLocked(notice.at)
         val t=timer()
         if(t.state !in setOf("RUNNING","PAUSED") || t.roundId==0L || notice.at<t.start ||
@@ -176,13 +185,17 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         val watch=if(enabled) focusWatch(notice.at)?.takeIf {
             it.accepts(current,t.start) && !isFiltered(current) && applyFeedback(listOf(current),messageRules()).isNotEmpty()
         } else null
-        val signature=if(watch!=null || !previous.isNullOrEmpty()) current.copy(sourceTime=0).fingerprint() else ""
+        val urgent=enabled && urgentNames!=null && watch==null && t.state=="RUNNING" &&
+            (current.sourceTime<=0 || current.sourceTime>=t.start) && !isFiltered(current) &&
+            Urgency.candidate(current,t.end,current.priority(urgentNames)) &&
+            applyFeedback(listOf(current),messageRules()).isNotEmpty()
+        val signature=if(watch!=null || urgent || !previous.isNullOrEmpty()) current.copy(sourceTime=0).fingerprint() else ""
         if(!previous.isNullOrEmpty() && previous==signature) return@transaction Intake()
         // A previous muted line inside an expanded conversation must not silence a new reply.
         val keywordRule=current.body!=notice.body && db.rawQuery("""SELECT 1 FROM message_rules
-            WHERE pkg=? AND keywords!='' AND (expiresAt=0 OR expiresAt>?) LIMIT 1""",
+            WHERE pkg=? AND (keywords!='' OR action='MENTIONS') AND (expiresAt=0 OR expiresAt>?) LIMIT 1""",
             arrayOf(notice.pkg,notice.at.toString())).use { it.moveToFirst() }
-        val n=if(watch!=null || previous!=null || keywordRule) current else notice
+        val n=if(watch!=null || urgent || previous!=null || keywordRule) current else notice
         if(n!==notice && isFiltered(n)) return@transaction Intake()
         val v=ContentValues().apply {
             put("nkey",n.key); put("pkg",n.pkg); put("app",n.app); put("title",n.title); put("body",n.body)
@@ -190,11 +203,42 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         }
         val id=db.insertOrThrow("notices",null,v)
         db.execSQL("INSERT OR REPLACE INTO latest(nkey,fingerprint) VALUES(?,?)",arrayOf(n.key,fingerprint))
-        if(previous!=null) advanceHit(n.key,watch!=null)
+        if(previous!=null) advanceHit(n.key,watch!=null || urgent)
+        // Keep the notice in the ordinary round until the model explicitly confirms urgency.
+        if(urgent) db.execSQL("INSERT INTO watch_hits(noticeId,activeKey,signature,urgent) VALUES(?,?,?,1)",arrayOf(id,n.key,signature))
         val immediate=if(watch!=null) recordHit(id,n,signature,t.roundId,
             if(watch.immediate) watch.text(n) else null,focusTarget()) else null
         if(immediate!=null) revision++
-        Intake(true,immediate)
+        Intake(true,immediate,if(urgent) id else null)
+    }
+    /** The model is called outside the transaction. Repeat the claim check after it returns. */
+    internal fun pendingUrgent(id: Long,t: Timer,now: Long,priorityNames: Set<String>): Notice? {
+        if(t.state!="RUNNING" || t.end<=now) return null
+        val n=readNotices("""SELECT $columns FROM notices WHERE id=? AND roundId=? AND batch IS NULL AND $visible
+            AND EXISTS(SELECT 1 FROM watch_hits WHERE noticeId=notices.id AND urgent=1 AND batchId IS NULL)""",
+            arrayOf(id.toString(),t.roundId.toString())).singleOrNull() ?: return null
+        if(!Urgency.candidate(n,t.end,n.priority(priorityNames))) return null
+        return applyFeedback(listOf(n),messageRules()).singleOrNull()
+    }
+    internal fun confirmUrgent(id: Long,token: Long,now: Long,priorityNames: Set<String>): Long? = transaction {
+        val t=timer()
+        if(t.token!=token) return@transaction null
+        val n=pendingUrgent(id,t,now,priorityNames) ?: return@transaction null
+        val batch=makeDirectBatch(id,t.roundId,now,n.directText(),focusTarget())
+        writableDatabase.execSQL("UPDATE watch_hits SET batchId=? WHERE noticeId=? AND urgent=1",arrayOf(batch,id))
+        revision++
+        batch
+    }
+    /** Only a definite failure can return to an open round. Unknown Feishu delivery stays reviewable. */
+    internal fun deferUrgent(batchId: Long,now: Long=System.currentTimeMillis()): Boolean=transaction {
+        val b=get(batchId) ?: return@transaction false
+        val t=timer()
+        if(!b.urgentNow || b.state!="SENDING" || t.roundId!=b.roundId || t.due(now)) return@transaction false
+        writableDatabase.execSQL("UPDATE notices SET batch=NULL WHERE batch=?",arrayOf(batchId))
+        writableDatabase.execSQL("UPDATE watch_hits SET batchId=NULL WHERE batchId=?",arrayOf(batchId))
+        writableDatabase.delete("batches","id=?",arrayOf(batchId.toString()))
+        revision++
+        true
     }
     /** Codes get their own ready-to-send record; the active focus window is never changed. */
     fun queueCode(n: Notice,code: String,language: UiLanguage): Long? = transaction {
@@ -222,9 +266,9 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         id
     }
     private val batchColumns="b.id,b.state,b.created,b.message,b.error,b.ids,b.target,b.roundId,COALESCE(r.startAt,0),COALESCE(r.endAt,0),COALESCE(r.mode,'SINGLE'),b.instantKey,"+
-        "EXISTS(SELECT 1 FROM watch_hits WHERE batchId=b.id)"
+        "COALESCE((SELECT 1+urgent FROM watch_hits WHERE batchId=b.id),0)"
     private val batchJoin="batches b LEFT JOIN focus_rounds r ON r.id=b.roundId"
-    private fun batch(c: Cursor)=Batch(c.getLong(0),c.getString(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),DeliveryTarget.fromStored(c.getString(6)),c.getLong(7),c.getLong(8),c.getLong(9),FocusMode.fromStored(c.getString(10)),c.getString(11),c.getInt(12)==1)
+    private fun batch(c: Cursor)=Batch(c.getLong(0),c.getString(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),DeliveryTarget.fromStored(c.getString(6)),c.getLong(7),c.getLong(8),c.getLong(9),FocusMode.fromStored(c.getString(10)),c.getString(11),c.getInt(12)==1,c.getInt(12)==2)
     data class FocusCheck(val at: Long, val count: Int, val batch: Batch?)
     /** An empty round is still a check, never a network job. Instant codes use a separate route. */
     fun lastFocusCheck(): FocusCheck? = synchronized(lock) {
@@ -316,7 +360,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     }
     fun retry(id: Long,target: DeliveryTarget?=null): Boolean = synchronized(lock) {
         val b=get(id) ?: return@synchronized false
-        if((b.watchNow || b.instantKey.isNotEmpty()) && target!=null && target!=b.target) return@synchronized false
+        if((b.direct || b.instantKey.isNotEmpty()) && target!=null && target!=b.target) return@synchronized false
         val next=when(b.state) { "FAILED" -> "QUEUED"; "SEND_FAILED","UNCERTAIN" -> "READY"; else -> return@synchronized false }
         val values=ContentValues().apply { put("state",next); put("error",""); put("reviewed",0); if(target!=null) put("target",target.name) }
         (writableDatabase.update("batches",values,"id=? AND state=?",arrayOf(id.toString(),b.state))==1).also { if(it) revision++ }
@@ -338,6 +382,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.execSQL("DELETE FROM batches WHERE state IN ('DONE','EMPTY') AND created<?",arrayOf(cutoff))
         writableDatabase.execSQL("DELETE FROM code_notifications WHERE batchId NOT IN (SELECT id FROM batches)")
         writableDatabase.execSQL("DELETE FROM watch_hits WHERE noticeId NOT IN (SELECT id FROM notices)")
+        writableDatabase.execSQL("DELETE FROM reminder_feedback WHERE noticeId NOT IN (SELECT id FROM notices)")
         writableDatabase.execSQL("DELETE FROM focus_watch WHERE expiresAt>0 AND expiresAt<=?",arrayOf(System.currentTimeMillis()))
         writableDatabase.execSQL("DELETE FROM message_rules WHERE expiresAt>0 AND expiresAt<?",arrayOf(cutoff))
         writableDatabase.execSQL("DELETE FROM focus_rounds WHERE closed=1 AND NOT EXISTS (SELECT 1 FROM batches WHERE roundId=focus_rounds.id)")
@@ -348,6 +393,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.beginTransaction()
         try {
             clearReview(System.currentTimeMillis())
+            writableDatabase.execSQL("DELETE FROM reminder_feedback")
             writableDatabase.execSQL("DELETE FROM meta WHERE name IN ('lastEmptyCheck','listenerGap')"); writableDatabase.execSQL("DELETE FROM watch_hits"); writableDatabase.execSQL("DELETE FROM code_notifications"); writableDatabase.execSQL("DELETE FROM notices"); writableDatabase.execSQL("DELETE FROM latest"); writableDatabase.execSQL("DELETE FROM batches"); writableDatabase.execSQL("DELETE FROM focus_rounds WHERE id<>(SELECT roundId FROM timer WHERE id=1)"); writableDatabase.setTransactionSuccessful() } finally { writableDatabase.endTransaction() }; true
     }
     data class Timer(val state: String,val end: Long,val remaining: Long,val token: Long,val start: Long=0,val mode: FocusMode=FocusMode.SINGLE,val interval: Long=1500000,val roundId: Long=0,

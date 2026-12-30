@@ -253,6 +253,7 @@ class MainActivity : Activity() {
             PRESETS_PAGE -> presetsPage()
             WIDGET_PAGE -> widgetPage()
             REVIEW_PAGE -> reviewPage()
+            URGENT_PAGE -> urgentPage()
         }
         val changing=resumed && previous!=which
         val direction=when {
@@ -775,45 +776,56 @@ class MainActivity : Activity() {
     }
     private fun historyCard(section: LinearLayout,db: Store,b: Batch,pinned: Boolean) {
         val c=card(section)
-        if(b.message.isNotBlank()) label(b.message,17f,parent=c).apply {
-            setTextIsSelectable(true); setLineSpacing(dp(3).toFloat(),1f)
-        }
-        label("",13f,parent=c).text=coloredStatus("${displayTime(b.created)} · ${targetName(b.target)} · ",stateName(b.state),batchStateColor(b.state))
-        if(b.instantKey.isNotEmpty()) label(tr(R.string.codes_record),12f,parent=c)
-        if(b.watchNow) label(tr(R.string.watch_sent),12f,parent=c).setTextColor(accent)
-        if(b.error.isNotBlank()) label(LocaleHelper.renderError(this,b.error),14f,parent=c).setTextColor(palette.error)
         val unprocessed=b.state in setOf("QUEUED","WAITING_RETRY","FAILED")
         val ids=b.selectedIds()
         val related=if(ids.isEmpty()) emptyList() else db.notices(b.id).filter { it.id in ids }
         val total=db.noticeCount(b.id,unprocessed)
-        divider(c,2)
         val first=related.firstOrNull()
-        if(first!=null && !b.watchNow) {
-            val source=LinearLayout(this).apply {
+        val source=if(first!=null && !b.direct) {
+            LinearLayout(this).apply {
                 id=R.id.summary_source; orientation=LinearLayout.VERTICAL
                 ripple(this); setOnClickListener { openBatch(b.id) }
                 setOnLongClickListener { filterNotice(first); true }
+                c.addView(this,LinearLayout.LayoutParams(-1,-2))
             }
-            c.addView(source,LinearLayout.LayoutParams(-1,-2))
-            label(listOf(first.app,first.title).filter(String::isNotBlank).joinToString(" · "),14f,true,source)
-            label(first.body.ifBlank { tr(R.string.body_hidden) },15f,parent=source).apply {
-                maxLines=2; ellipsize=android.text.TextUtils.TruncateAt.END; setTextColor(palette.secondary)
-                setPadding(0,0,0,dp(4))
-            }
+        } else c
+        if(b.urgentNow) {
+            val heading=listOfNotNull(tr(R.string.urgent_title),first?.app,first?.title).filter { it.isNotBlank() }
+            label(heading.joinToString(" · "),14f,true,c).setTextColor(accent)
         }
+        if(b.watchNow) label(tr(R.string.watch_sent),13f,true,c).setTextColor(accent)
+        val text=if(b.urgentNow && first!=null) first.body else b.message
+        if(text.isNotBlank()) label(text,17f,parent=source).apply {
+            if(source===c) setTextIsSelectable(true)
+            setLineSpacing(dp(3).toFloat(),1f)
+        }
+        label("",13f,parent=source).text=coloredStatus("${displayTime(b.created)} · ${targetName(b.target)} · ",stateName(b.state),batchStateColor(b.state))
+        if(b.instantKey.isNotEmpty()) label(tr(R.string.codes_record),12f,parent=c)
+        if(b.error.isNotBlank()) label(LocaleHelper.renderError(this,b.error),14f,parent=c).setTextColor(palette.error)
+        divider(c,2)
         val detail=when {
             first==null -> tr(R.string.design_details,total)
             total>related.size -> tr(R.string.summary_open_all,related.size,total-related.size)
             else -> tr(R.string.summary_related,related.size)
         }
-        quietAction(detail,c,tint=if(first==null) palette.secondary else accent) { openBatch(b.id) }.apply {
+        val rate=total>0 && !b.direct && b.instantKey.isEmpty() && b.state in setOf("DONE","EMPTY")
+        val actions=if(rate) row(c) else c
+        quietAction(detail,actions,tint=if(first==null) palette.secondary else accent) { openBatch(b.id) }.apply {
             id=R.id.summary_details; textSize=13f; setPadding(0,0,0,0); UiStyle.text(this)
+            if(rate) layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+        }
+        if(rate) quietAction(tr(R.string.feedback),actions,"",palette.secondary) { chooseFeedback(b) }.apply {
+            id=R.id.summary_feedback; textSize=13f
+            layoutParams=LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(8) }
+            minWidth=dp(48); minimumWidth=dp(48); setPadding(0,0,0,0)
+            setCompoundDrawables(null,null,null,null); gravity=Gravity.END or Gravity.CENTER_VERTICAL
         }
         if(b.state in setOf("FAILED","SEND_FAILED","UNCERTAIN") && (b.instantKey.isEmpty() || (settings.codesActive && VerificationCodes.fresh(b.created,System.currentTimeMillis())))) button(tr(R.string.retry_manual),c) {
-            val other=settings.destination.takeIf { !b.watchNow && b.instantKey.isEmpty() && it!=b.target }
+            val other=settings.destination.takeIf { !b.direct && b.instantKey.isEmpty() && it!=b.target }
             val reason=when {
                 b.state=="UNCERTAIN" -> tr(R.string.retry_uncertain_target,targetName(b.target))
                 b.watchNow -> tr(R.string.watch_retry)
+                b.urgentNow -> tr(R.string.urgent_retry)
                 b.state=="SEND_FAILED" -> tr(R.string.retry_send)
                 else -> tr(R.string.retry_analysis)
             }
@@ -850,10 +862,10 @@ class MainActivity : Activity() {
     private fun showNotices(notices: List<Notice>,audit: Boolean=false,batch: Batch?=null) {
         val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(8),dp(16),dp(16)) }
         if(batch!=null) {
-            if(batch.message.isNotBlank() && !batch.watchNow) label(batch.message,17f,parent=list).apply {
+            if(batch.message.isNotBlank() && !batch.direct) label(batch.message,17f,parent=list).apply {
                 setTextIsSelectable(true); setLineSpacing(dp(3).toFloat(),1f)
             }
-            val stamp=if(batch.roundId>0 && !batch.watchNow) {
+            val stamp=if(batch.roundId>0 && !batch.direct) {
                 val end=if(batch.roundEnd>0) displayTime(batch.roundEnd) else tr(R.string.focus_window_open)
                 displayTime(batch.roundStart)+" – "+end
             } else displayTime(batch.created)
@@ -882,10 +894,11 @@ class MainActivity : Activity() {
         noticeDialog=alert().setTitle(tr(if(related.isEmpty()) R.string.batch_complete_records else R.string.summary_heading)).setView(ScrollView(this).apply { addView(list) }).setPositiveButton(tr(R.string.close),null).show()
     }
     internal fun filterNotice(n: Notice,returnPage: Int=1) {
-        val options=Feedback.entries.map { tr(it.titleId) }+listOf(tr(R.string.filter_notice),tr(R.string.watch_source_menu))+
+        val actions=Feedback.entries.filter { it!=Feedback.MENTIONS || (n.kind=="group" && n.title.isNotBlank()) }
+        val options=actions.map { tr(it.titleId) }+listOf(tr(R.string.filter_notice),tr(R.string.watch_source_menu))+
             if(n.body.isNotBlank()) listOf(tr(R.string.rule_copy)) else emptyList()
         alert().setTitle(n.title.ifBlank { n.app }).setItems(options.toTypedArray()) { _,which ->
-            if(which==Feedback.entries.size+2) {
+            if(which==actions.size+2) {
                 val clip=android.content.ClipData.newPlainText(tr(R.string.rule_copy),n.body)
                 clip.description.extras=android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE",true) }
                 getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
@@ -894,13 +907,13 @@ class MainActivity : Activity() {
             }
             noticeDialog?.dismiss()
             when(which) {
-                Feedback.entries.size -> excludeNotice(n,returnPage)
-                Feedback.entries.size+1 -> {
+                actions.size -> excludeNotice(n,returnPage)
+                actions.size+1 -> {
                     draft.watch=WatchEditor(NoticeMatch(n.pkg,n.app,n.title,""))
                     show(WATCH_PAGE)
                     draft.returnTo=returnPage
                 }
-                else -> feedbackEditor(n,Feedback.entries[which],returnPage)
+                else -> feedbackEditor(n,actions[which],returnPage)
             }
         }.show()
     }

@@ -17,19 +17,22 @@ class AiRequest(val url: String,val headers: Map<String,String>,val body: String
 object AiAdapter {
     const val ANTHROPIC_VERSION="2026-10-21"
     fun request(config: AiConfig,notices: List<Notice>): AiRequest {
+        val data=JSONObject().put("notifications",JSONArray().apply { notices.forEach { put(it.json()) } }).put("custom_rule",config.prompt).toString()
+        return request(config,Policy.system(config.language),data)
+    }
+    internal fun request(config: AiConfig,system: String,data: String): AiRequest {
         demand(config.key.isNotBlank(),ErrorCode.API_KEY_REQUIRED)
         demand(config.model.isNotBlank(),ErrorCode.MODEL_REQUIRED)
-        val data=JSONObject().put("notifications",JSONArray().apply { notices.forEach { put(it.json()) } }).put("custom_rule",config.prompt).toString()
         val body=JSONObject().put("model",config.model).put("stream",false)
         val headers=linkedMapOf("Content-Type" to "application/json; charset=utf-8","Authorization" to "Bearer ${config.key}")
         when(config.provider) {
             Provider.ANTHROPIC -> {
                 headers["anthropic-version"]=ANTHROPIC_VERSION
-                body.put("system",Policy.system(config.language)).put("max_tokens",8192)
+                body.put("system",system).put("max_tokens",8192)
                     .put("messages",JSONArray().put(JSONObject().put("role","user").put("content",JSONArray().put(JSONObject().put("type","text").put("text",data)))))
             }
             Provider.OPENAI,Provider.DEEPSEEK -> {
-                body.put("messages",JSONArray().put(JSONObject().put("role","system").put("content",Policy.system(config.language))).put(JSONObject().put("role","user").put("content",data)))
+                body.put("messages",JSONArray().put(JSONObject().put("role","system").put("content",system)).put(JSONObject().put("role","user").put("content",data)))
                     .put("response_format",JSONObject().put("type","json_object"))
                 if(config.provider==Provider.DEEPSEEK) body.put("max_tokens",4096).put("thinking",JSONObject().put("type","disabled"))
                 else {
@@ -40,13 +43,16 @@ object AiAdapter {
         }
         return AiRequest(config.endpoint,headers,body.toString())
     }
-    private fun objectValue(text: String): JSONObject {
+    internal fun objectValue(text: String): JSONObject {
         val tokener=JSONTokener(text)
         val value=tokener.nextValue()
         if(value !is JSONObject || tokener.nextClean()!='\u0000') throw AppFailure(ErrorCode.MODEL_FORMAT)
         return value
     }
     fun parse(provider: Provider,response: String,notices: List<Notice>,language: UiLanguage=UiLanguage.CHINESE): Selection {
+        return Policy.parse(responseText(provider,response),notices,language)
+    }
+    internal fun responseText(provider: Provider,response: String): String {
         val reply=objectValue(response)
         demand(!reply.has("error"),ErrorCode.MODEL_FORMAT)
         val text=when(provider) {
@@ -83,6 +89,6 @@ object AiAdapter {
             if(match==null) throw AppFailure(ErrorCode.MODEL_FORMAT)
             match.groupValues[1]
         } else trimmed
-        return Policy.parse(json,notices,language)
+        return json
     }
 }

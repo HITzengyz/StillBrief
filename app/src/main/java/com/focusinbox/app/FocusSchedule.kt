@@ -50,8 +50,12 @@ internal fun Store.runSchedules(now: Long,zoneChanged: Boolean=false,ready: (Del
         val plan=preset(id) ?: continue
         writableDatabase.execSQL("UPDATE presets SET nextStart=? WHERE id=?",arrayOf(nextWallTime(plan.startMinute,now),id))
         if(zoneChanged || started || timer().state!="IDLE") continue
-        // A reboot or a delayed system alarm must never replay expired windows.
-        if(at<=0 || plan.limit.deadline(at)<=now || !ready(plan.target)) continue
+        // After several missed days, only the current local window can still be in progress.
+        val minute=minuteOfDay(now)
+        val from=plan.startMinute
+        val stop=plan.limit.until
+        val active=if(from<stop) minute in from until stop else minute>=from || minute<stop
+        if(at<=0 || !active || !ready(plan.target)) continue
         startFocus(plan.minutes,plan.mode,now,plan)
         started=true
     }

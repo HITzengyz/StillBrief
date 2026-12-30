@@ -34,8 +34,10 @@ class InboxListener : NotificationListenerService() {
             val codeNotice=latest?.let { notice.copy(title=it.title,body=it.body,hidden=it.hidden,sourceTime=it.sourceTime.takeIf { time -> time>0 } ?: sbn.postTime) }
             val code=if(codeNotice!=null && settings.codesActive && db.focusTarget()==DeliveryTarget.FEISHU && !codeNotice.hidden && !codeNotice.summary && VerificationCodes.fresh(codeNotice.sourceTime,notice.at)) VerificationCodes.extract(codeNotice.title,codeNotice.body) else null
             val immediate=if(code!=null && codeNotice!=null) db.queueCode(codeNotice,code,settings.language) else null
-            val ready=immediate ?: db.receive(notice,codeNotice ?: notice.copy(hidden=true),settings.enabled).immediate
-            if(ready!=null) BatchEngine.enqueue(this,ready)
+            val intake=if(immediate==null) db.receive(notice,codeNotice ?: notice.copy(hidden=true),settings.enabled,
+                if(settings.urgentAlerts) settings.urgentNames else null) else null
+            (immediate ?: intake?.immediate)?.let { BatchEngine.enqueue(this,it) }
+            intake?.urgentId?.let { UrgentWorker.enqueue(this,it) }
             timerChanged=db.timer().token!=before.token
         }
         if(timerChanged) TimerEngine.restore(this)

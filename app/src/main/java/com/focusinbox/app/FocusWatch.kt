@@ -10,8 +10,10 @@ internal data class FocusWatch(val match: NoticeMatch,val startedAt: Long,val ex
         if(n.at<since || (n.sourceTime>0 && n.sourceTime<since) || (expiresAt>0 && n.at>=expiresAt)) return false
         return match.watchMatches(n)
     }
-    fun text(n: Notice)=listOf(n.app,n.title).filter { it.isNotBlank() }.joinToString(" · ")+"\n"+n.body
+    fun text(n: Notice)=n.directText()
 }
+
+internal fun Notice.directText()=listOf(app,title).filter { it.isNotBlank() }.joinToString(" · ")+"\n"+body
 
 // Verification messages have a separate opt-in. Apply the same exclusions in the preview.
 internal fun NoticeMatch.watchMatches(n: Notice) = !n.hidden && !n.summary && n.body.isNotBlank() &&
@@ -61,12 +63,18 @@ internal fun Store.advanceHit(key: String,anotherHit: Boolean) {
 internal fun Store.recordHit(noticeId: Long,n: Notice,signature: String,roundId: Long,
                              message: String?,target: DeliveryTarget): Long? {
     val db=writableDatabase
-    val batch=if(message!=null) db.insertOrThrow("batches",null,ContentValues().apply {
-        put("state","READY"); put("created",n.at); put("target",target.name); put("roundId",roundId)
-        put("ids",noticeId.toString()); put("message",message)
-    }) else null
-    if(batch!=null) db.execSQL("UPDATE notices SET batch=? WHERE id=?",arrayOf(batch,noticeId))
+    val batch=if(message!=null) makeDirectBatch(noticeId,roundId,n.at,message,target) else null
     db.execSQL("INSERT INTO watch_hits(noticeId,batchId,activeKey,signature) VALUES(?,?,?,?)",
         arrayOf(noticeId,batch,n.key,signature))
     return batch
+}
+
+internal fun Store.makeDirectBatch(noticeId: Long,roundId: Long,at: Long,message: String,target: DeliveryTarget): Long {
+    val db=writableDatabase
+    val id=db.insertOrThrow("batches",null,ContentValues().apply {
+        put("state","READY"); put("created",at); put("target",target.name); put("roundId",roundId)
+        put("ids",noticeId.toString()); put("message",message)
+    })
+    db.execSQL("UPDATE notices SET batch=? WHERE id=?",arrayOf(id,noticeId))
+    return id
 }

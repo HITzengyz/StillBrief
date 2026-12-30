@@ -111,4 +111,14 @@
     <item type="id" name="review_share"/>
     <item type="id" name="review_duration"/>
     <item type="id" name="review_graph"/>
+    <item type="id" name="urgent_settings"/>
+    <item type="id" name="urgent_toggle"/>
+    <item type="id" name="urgent_add"/>
+    <item type="id" name="urgent_name"/>
+    <item type="id" name="urgent_remove"/>
+    <item type="id" name="summary_feedback"/>
+    <item type="id" name="feedback_important"/>
+    <item type="id" name="feedback_noise"/>
+    <item type="id" name="feedback_item"/>
+    <item type="id" name="feedback_offer"/>
 </resources>

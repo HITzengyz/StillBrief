@@ -36,8 +36,8 @@ object BatchEngine {
             enqueueAnalysisRetry(c,id)
             return
         }
-        val request=OneTimeWorkRequestBuilder<BatchWorker>().setInputData(workDataOf("id" to id))
-        if(android.os.Build.VERSION.SDK_INT>=31 && (batch.instantKey.isNotEmpty() || batch.watchNow))
+        val request=OneTimeWorkRequestBuilder<BatchWorker>().setInputData(workDataOf("id" to id,"manual" to retry))
+        if(android.os.Build.VERSION.SDK_INT>=31 && (batch.instantKey.isNotEmpty() || batch.direct))
             request.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         WorkManager.getInstance(c).enqueueUniqueWork("batch-$id",if(retry) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,request.build())
         FocusWidgets.refresh(c)
@@ -102,13 +102,15 @@ class BatchWorker(c: Context,p: WorkerParameters) : Worker(c,p) {
                     } else {
                         val config=frozen ?: s.snapshot(b.target)
                         demand(s.enabled && config.enabled,ErrorCode.CLOUD_DISABLED)
+                        if(b.urgentNow && !inputData.getBoolean("manual",false)) demand(s.urgentAlerts,ErrorCode.CLOUD_DISABLED)
                         DeliveryDispatcher.send(b,config,
-                            local={ batchId,message,language -> LocalNotifier.post(applicationContext,batchId,message,language) },
+                            local={ batchId,message,language -> LocalNotifier.post(applicationContext,batchId,message,language,urgent=b.urgentNow) },
                             feishu={ snapshot,message -> Network.send(snapshot,message) })
                     }
                     db.transition(id,"SENDING",if(sent) "DONE" else "EMPTY")
                 } catch(e: Exception) {
                     val uncertain=DeliveryDispatcher.failureState(b.target,e)=="UNCERTAIN"
+                    if(!uncertain && b.urgentNow && db.deferUrgent(id)) return Result.success()
                     db.transition(id,"SENDING",if(uncertain) "UNCERTAIN" else "SEND_FAILED",error=when {
                         uncertain -> ErrorCode.SEND_UNCERTAIN.encoded()
                         e is RemoteFailure -> e.code.encoded(e.number)
