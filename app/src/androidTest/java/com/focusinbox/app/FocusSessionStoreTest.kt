@@ -19,6 +19,33 @@ class FocusSessionStoreTest {
     @After fun after() { db.close(); context.deleteDatabase(name) }
     private fun n(at: Long,body: String="message",key: String="key")=Notice(key=key,pkg="chat",app="Chat",title="Friend",body=body,at=at,kind="private",sourceTime=at)
     private fun count(table: String)=db.readableDatabase.rawQuery("SELECT COUNT(*) FROM $table",null).use { it.moveToFirst(); it.getLong(0) }
+    @Test fun pickupOrderSurvivesAReopenAndOnlyAdvancesForNewRounds() {
+        val shown = mutableSetOf<Int>()
+        var timer = db.startFocus(1, FocusMode.LOOP, 1000)
+        repeat(20) { i ->
+            val isPickup = (i+1) % 5 != 0
+            assertEquals(isPickup, RoundNotes.isPickup(timer.noteIndex))
+            if (isPickup) assertTrue(shown.add(timer.noteIndex))
+            val now = timer.start + 100
+            db.pauseFocus(now)
+            db.close()
+            db = Store(context,name,emptySet()) { DeliveryTarget.LOCAL }
+            val resumed = db.startFocus(1, timer.mode, now+100)
+            assertEquals(timer.noteIndex, resumed.noteIndex)
+            if (i % 3 == 0) {
+                assertTrue(db.stopFocus(now+200))
+                timer = db.startFocus(1, FocusMode.SINGLE, now+300)
+            } else {
+                assertTrue(db.advanceTimer(resumed.token, resumed.end))
+                assertFalse(db.advanceTimer(resumed.token, resumed.end))
+                timer = if (resumed.mode == FocusMode.SINGLE) {
+                    assertEquals("IDLE", db.timer().state)
+                    db.startFocus(1, FocusMode.LOOP, resumed.end+100)
+                } else db.timer()
+            }
+        }
+        assertEquals(16,shown.size)
+    }
     @Test fun lateWakeCountsEveryFullWindowButOnlyQueuesActualMessagesOnce() {
         val first=db.startFocus(35,FocusMode.LOOP,1000L)
         assertEquals(0L,first.completedRounds)
@@ -69,11 +96,12 @@ class FocusSessionStoreTest {
             it.execSQL("CREATE TABLE timer_v5 AS SELECT id,state,endAt,remaining,token,startAt,mode,intervalMs,roundId FROM timer")
             it.execSQL("DROP TABLE timer")
             it.execSQL("ALTER TABLE timer_v5 RENAME TO timer")
+            it.execSQL("DELETE FROM meta WHERE name='roundNotes'")
             it.version=5
         }
         db=Store(context,name,emptySet()) { DeliveryTarget.LOCAL }
         val migrated=db.timer()
-        assertTrue(migrated.noteIndex in 0 until RoundNotes.COUNT)
+        assertTrue(RoundNotes.isPickup(migrated.noteIndex))
         assertEquals(old.copy(noteIndex=migrated.noteIndex),migrated)
         assertEquals(1L,db.pendingCount())
         db.advanceTimer(old.token,old.end)

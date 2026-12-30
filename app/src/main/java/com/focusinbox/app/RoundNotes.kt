@@ -7,11 +7,41 @@ import kotlin.random.Random
 
 /** The timer stores just the line number. Both languages use the same order. */
 internal object RoundNotes {
-    const val COUNT = 865
+    const val COUNT = 950
 
-    fun next(previous: Int): Int {
-        if (previous !in 0 until COUNT) return Random.nextInt(COUNT)
-        return (previous + Random.nextInt(1, COUNT)) % COUNT
+    // One-based line numbers from docs/round-notes.md. The five red-cup illustrations
+    // (861–865) are not pickup slips. The timer itself uses zero-based indices.
+    private val pickupLines = ((1..20) + listOf(86, 205, 212, 249) + (801..860) + (866..COUNT)).toIntArray()
+
+    fun isPickup(index: Int) = index + 1 in pickupLines
+
+    data class Draw(val index: Int, val state: String)
+
+    /** Four pickup slips, then one other note. Persist only the phase and remaining line numbers. */
+    fun next(previous: Int, state: String?, random: Random = Random.Default): Draw {
+        val phase = state?.substringBefore(':')?.toInt() ?: 0
+        val remaining = state?.substringAfter(':') ?: shuffled(previous, random)
+        if (phase == 4) {
+            var other: Int
+            do {
+                other = random.nextInt(COUNT)
+            } while (isPickup(other))
+            return Draw(other, "0:$remaining")
+        }
+        val index = remaining.substringBefore(',').toInt() - 1
+        val rest = remaining.substringAfter(',', "").ifEmpty { shuffled(index, random) }
+        return Draw(index, "${phase + 1}:$rest")
+    }
+
+    private fun shuffled(previous: Int, random: Random): String {
+        val order = pickupLines.copyOf()
+        order.shuffle(random)
+        if (order.first() == previous + 1) {
+            val other = random.nextInt(1, order.size)
+            order[0] = order[other]
+            order[other] = previous + 1
+        }
+        return order.joinToString(",")
     }
 
     fun read(resources: Resources, index: Int): String {

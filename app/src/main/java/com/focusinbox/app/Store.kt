@@ -39,7 +39,8 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         // Empty rounds are pruned, so older versions cannot reconstruct a session count.
         db.execSQL("ALTER TABLE timer ADD COLUMN completedRounds INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE timer ADD COLUMN noteIndex INTEGER NOT NULL DEFAULT -1")
-        if(old>=4) db.execSQL("UPDATE timer SET noteIndex=? WHERE state!='IDLE'",arrayOf(RoundNotes.next(-1)))
+        if(old>=4 && db.rawQuery("SELECT 1 FROM timer WHERE state!='IDLE'",null).use { it.moveToFirst() })
+            db.execSQL("UPDATE timer SET noteIndex=? WHERE id=1",arrayOf(nextNote(db,-1)))
         if(old==5) return
         db.execSQL("ALTER TABLE batches ADD COLUMN instantKey TEXT NOT NULL DEFAULT ''")
         createCodeNotifications(db)
@@ -223,6 +224,15 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     fun timer(): Timer = readableDatabase.rawQuery("SELECT state,endAt,remaining,token,startAt,mode,intervalMs,roundId,completedRounds,noteIndex FROM timer WHERE id=1",null).use { it.moveToFirst(); Timer(it.getString(0),it.getLong(1),it.getLong(2),it.getLong(3),it.getLong(4),FocusMode.fromStored(it.getString(5)),it.getLong(6),it.getLong(7),it.getLong(8),it.getInt(9)) }
     private fun writeTimer(t: Timer) { writableDatabase.execSQL("UPDATE timer SET state=?,endAt=?,remaining=?,token=?,startAt=?,mode=?,intervalMs=?,roundId=?,completedRounds=?,noteIndex=? WHERE id=1",arrayOf(t.state,t.end,t.remaining,t.token,t.start,t.mode.name,t.interval,t.roundId,t.completedRounds,t.noteIndex)) }
     private fun nextToken(t: Timer,now: Long)=maxOf(now,t.token+1)
+    // Commit the draw in the same transaction as its timer, including widget and alarm starts.
+    private fun nextNote(db: SQLiteDatabase, previous: Int): Int {
+        val state = db.rawQuery("SELECT value FROM meta WHERE name='roundNotes'", null).use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+        val draw = RoundNotes.next(previous, state)
+        db.execSQL("INSERT OR REPLACE INTO meta(name,value) VALUES('roundNotes',?)", arrayOf(draw.state))
+        return draw.index
+    }
     private fun newRound(start: Long,end: Long,mode: FocusMode,interval: Long): Long = writableDatabase.insertOrThrow("focus_rounds",null,ContentValues().apply { put("startAt",start); put("endAt",end); put("mode",mode.name); put("intervalMs",interval) })
     private fun <T> transaction(action: ()->T): T = synchronized(lock) {
         val db=writableDatabase; db.beginTransaction()
@@ -242,7 +252,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.execSQL("DELETE FROM latest")
         val duration=minutes*60_000L
         val round=newRound(now,now+duration,mode,duration)
-        val started=Timer("RUNNING",now+duration,duration,nextToken(t,now),now,mode,duration,round,noteIndex=RoundNotes.next(t.noteIndex))
+        val started=Timer("RUNNING",now+duration,duration,nextToken(t,now),now,mode,duration,round,noteIndex=nextNote(writableDatabase,t.noteIndex))
         writeTimer(started); started
     }
     /** Change how this round ends without resetting its clock or moving its notices. */
@@ -293,7 +303,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
             val end=start+interval
             val round=newRound(start,end,t.mode,interval)
             writeTimer(Timer("RUNNING",end,end-now,nextToken(t,now),start,t.mode,interval,round,
-                completedRounds=t.completedRounds+1+skipped,noteIndex=RoundNotes.next(t.noteIndex)))
+                completedRounds=t.completedRounds+1+skipped,noteIndex=nextNote(writableDatabase,t.noteIndex)))
         }
         return true
     }
