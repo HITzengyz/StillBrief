@@ -44,7 +44,7 @@ class DesignShowcaseTest {
     }
     @Test fun captureTaskStatesInBothThemes() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("designCapture")=="true")
-        require(c.packageName.endsWith(".verify26") || c.packageName.endsWith(".verify280"))
+        require(c.packageName.endsWith(".verify26") || c.packageName.endsWith(".verify280") || c.packageName.endsWith(".verify210"))
         val settings=Settings(c)
         val english=InstrumentationRegistry.getArguments().getString("designLanguage")=="en"
         settings.language=if(english) UiLanguage.ENGLISH else UiLanguage.CHINESE
@@ -85,10 +85,8 @@ class DesignShowcaseTest {
                     ins.waitForIdleSync(); capture("$prefix-notifications")
                     navigate(a,2)
                     main {
-                        val save=views(a.window.decorView).filterIsInstance<Button>().first { it.text==a.getString(R.string.save_settings) }
-                        val visible=android.graphics.Rect()
-                        assertTrue("Save stays visible above navigation",save.getGlobalVisibleRect(visible))
-                        assertEquals(save.height,visible.height())
+                        assertNull(a.findViewById<View>(R.id.api_key_input))
+                        assertNull(a.findViewById<View>(R.id.settings_save))
                     }
                     capture("$prefix-settings")
                     main { views(a.window.decorView).filterIsInstance<ScrollView>().first().fullScroll(View.FOCUS_DOWN) }

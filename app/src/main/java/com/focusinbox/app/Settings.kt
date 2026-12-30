@@ -17,7 +17,7 @@ class Settings(context: Context, prefsName: String = "settings") {
         if(!prefs.contains("destination")) {
             // Locale initialization may have written only language; that is still a fresh install.
             val legacy=prefs.getBoolean("providers_migrated",false) || listOf("provider","key","hook","enabled","endpoint","model").any { prefs.contains(it) }
-            prefs.edit().putString("destination",if(legacy) DeliveryTarget.FEISHU.name else DeliveryTarget.LOCAL.name).commit()
+            prefs.edit().putBoolean("showSetup",!legacy).putString("destination",if(legacy) DeliveryTarget.FEISHU.name else DeliveryTarget.LOCAL.name).commit()
         }
         if(!prefs.getBoolean("providers_migrated",false)) {
             val editor=prefs.edit()
@@ -40,6 +40,17 @@ class Settings(context: Context, prefsName: String = "settings") {
     }
     var focusMode: FocusMode get() = FocusMode.fromStored(prefs.getString("focusMode",null)); set(v) { prefs.edit().putString("focusMode",v.name).commit() }
     var minutes: Int get() = prefs.getInt("minutes", 25); set(v) { prefs.edit().putInt("minutes", v).commit() }
+    var showSetup: Boolean get() = prefs.getBoolean("showSetup",false); set(v) { prefs.edit().putBoolean("showSetup",v).apply() }
+    var dimBlack: Boolean get() = prefs.getBoolean("dimBlack",false); set(v) { prefs.edit().putBoolean("dimBlack",v).apply() }
+    var dimNotes: Boolean get() = prefs.getBoolean("dimNotes",true); set(v) { prefs.edit().putBoolean("dimNotes",v).apply() }
+    val hasKey get() = prefs.contains("provider.${provider.id}.key")
+    val hasWebhook get() = prefs.contains("hook")
+    val groupLevel get() = FilterLevel.read(prefs.getString("filter.groups",null))
+    val mailLevel get() = FilterLevel.read(prefs.getString("filter.mail",null))
+    internal fun saveFilter(editor: FilterEditor) = synchronized(lock) {
+        prefs.edit().putString("filter.groups",editor.groups.name).putString("filter.mail",editor.mail.name)
+            .putString("prompt",editor.text).commit()
+    }
     // Aliases preserve existing local callers while each provider owns its own values.
     var model: String get() = prefs.getString("provider.${provider.id}.model",provider.model)!!; set(v) { synchronized(lock) { prefs.edit().putString("provider.${provider.id}.model", v).commit() } }
     var endpoint: String get() = prefs.getString("provider.${provider.id}.endpoint",provider.endpoint)!!; set(v) { synchronized(lock) { prefs.edit().putString("provider.${provider.id}.endpoint", v).commit() } }
@@ -52,12 +63,38 @@ class Settings(context: Context, prefsName: String = "settings") {
     fun providerEndpoint(p: Provider): String = prefs.getString("provider.${p.id}.endpoint",p.endpoint)!!
     fun providerModel(p: Provider): String = prefs.getString("provider.${p.id}.model",p.model)!!
     fun config(p: Provider): AiConfig = synchronized(lock) {
-        AiConfig(p,secret("provider.${p.id}.key"),providerEndpoint(p),providerModel(p),prompt,language)
+        AiConfig(p,secret("provider.${p.id}.key"),providerEndpoint(p),providerModel(p),filterPrompt(prompt,groupLevel,mailLevel,language),language)
     }
     fun snapshot(target: DeliveryTarget=destination): RunConfig = synchronized(lock) {
         RunConfig(enabled,config(provider),if(target==DeliveryTarget.FEISHU) webhook else "",if(target==DeliveryTarget.FEISHU) signingKey else "",target)
     }
-    /** Only basic save chooses the active provider. Advanced saves never switch it. */
+    // A test belongs to one configuration. Only its timestamp and sanitized error code go on disk.
+    internal fun lastTest(name: String): TestStamp? {
+        val at=prefs.getLong("test.$name.at",0L)
+        return if(at==0L) null else TestStamp(at,prefs.getString("test.$name.error","").orEmpty())
+    }
+    private fun android.content.SharedPreferences.Editor.test(name: String,stamp: TestStamp?) =
+        putLong("test.$name.at",stamp?.at ?: 0L).putString("test.$name.error",stamp?.error)
+    internal fun recordTest(name: String,stamp: TestStamp) = synchronized(lock) {
+        prefs.edit().test(name,stamp).apply()
+    }
+    internal fun saveProvider(ai: AiConfig,on: Boolean,test: TestStamp?): Boolean = synchronized(lock) {
+        val prefix="provider.${ai.provider.id}"
+        val key=ai.key.takeIf { it.isNotBlank() }?.let(::encrypt)
+        prefs.edit().putString("$prefix.key",key).putString("$prefix.endpoint",ai.endpoint)
+            .putString("$prefix.model",ai.model).putString("provider",ai.provider.id)
+            .putBoolean("enabled",on && key!=null).test(ai.provider.id,test).commit()
+    }
+    internal fun saveDelivery(target: DeliveryTarget,hook: String,sign: String,test: TestStamp?): Boolean = synchronized(lock) {
+        val edit=prefs.edit().putString("destination",target.name)
+        if(target==DeliveryTarget.FEISHU) {
+            edit.putString("hook",hook.takeIf { it.isNotBlank() }?.let(::encrypt))
+                .putString("sign",sign.takeIf { it.isNotBlank() }?.let(::encrypt)).test(target.name,test)
+        }
+        edit.commit()
+    }
+    // Kept for compatibility with existing configuration migrations and older callers.
+
     fun saveBasic(key: String,hook: String,on: Boolean) = saveBasic(provider,key,hook,on)
     fun saveBasic(p: Provider,key: String,hook: String,on: Boolean) = saveBasic(p,key,hook,on,DeliveryTarget.FEISHU)
     fun saveBasic(p: Provider,key: String,hook: String,on: Boolean,target: DeliveryTarget,codes: Boolean=forwardCodes) = synchronized(lock) {
@@ -89,6 +126,7 @@ class Settings(context: Context, prefsName: String = "settings") {
     private fun secret(name: String): String {
         val encoded = prefs.getString(name, null) ?: return ""
         val parts = encoded.split(":")
+        require(parts.size==2)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)))
         return String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), Charsets.UTF_8)
@@ -103,7 +141,8 @@ class Settings(context: Context, prefsName: String = "settings") {
     }
     fun clearSecrets() = synchronized(lock) {
         val editor=prefs.edit().remove("key").remove("hook").remove("sign").putBoolean("enabled",false).putBoolean("forwardCodes",false)
-        Provider.entries.forEach { editor.remove("provider.${it.id}.key") }
+        Provider.entries.forEach { editor.remove("provider.${it.id}.key").test(it.id,null) }
+        DeliveryTarget.entries.forEach { editor.test(it.name,null) }
         editor.commit()
         Unit
     }

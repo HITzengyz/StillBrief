@@ -147,4 +147,43 @@ class SettingsTest {
         assertEquals("",settings.snapshot(DeliveryTarget.LOCAL).signingKey)
     }
 
+
+    @Test fun separateEditorsPreserveOtherProvidersRoutingPreferencesAndTiming() = isolated("settings-sections") { s,prefs ->
+        val oldHook="https://open.feishu.cn/open-apis/bot/v2/hook/example"
+        s.minutes=45; s.focusMode=FocusMode.LOOP; s.prompt="保留组会"
+        s.saveBasic(Provider.DEEPSEEK,"ds-key",oldHook,true,DeliveryTarget.FEISHU,true)
+        s.signingKey="sign1"
+        val ai=AiConfig(Provider.OPENAI,"oa-key","https://example.com/chat","model-2","")
+        val stamp=TestStamp(123L)
+        assertTrue(s.saveProvider(ai,true,stamp))
+        assertEquals("ds-key",s.config(Provider.DEEPSEEK).key)
+        assertEquals("oa-key",s.apiKey); assertEquals("model-2",s.model); assertEquals(ai.endpoint,s.endpoint)
+        assertEquals("保留组会",s.prompt); assertEquals(stamp,s.lastTest("openai"))
+        assertTrue(s.codesActive); assertEquals("sign1",s.signingKey)
+        assertTrue(s.saveDelivery(DeliveryTarget.LOCAL,"","",null))
+        assertFalse(s.codesActive); assertTrue(s.forwardCodes)
+        assertEquals(oldHook,s.webhook); assertEquals("sign1",s.signingKey)
+        assertTrue(s.saveFilter(FilterEditor("日程",FilterLevel.MORE,FilterLevel.LESS)))
+        assertEquals("日程",s.prompt); assertTrue(s.snapshot().ai.prompt.contains("群聊"))
+        assertTrue(s.saveDelivery(DeliveryTarget.FEISHU,oldHook,"sign2",stamp))
+        assertTrue(s.codesActive); assertEquals(stamp,s.lastTest("FEISHU"))
+        assertEquals("sign2",s.signingKey); assertEquals(ai.key,s.apiKey)
+        assertEquals(FocusMode.LOOP,s.focusMode); assertEquals(45,s.minutes)
+        assertTrue(s.saveProvider(AiConfig(Provider.OPENAI,"new-key",ai.endpoint,ai.model,""),true,null))
+        assertNull(s.lastTest("openai")); assertEquals(stamp,s.lastTest("FEISHU"))
+        assertTrue(prefs.all.values.none { it in listOf("oa-key","new-key","ds-key","sign2",oldHook) })
+        s.clearSecrets()
+        assertFalse(s.hasKey); assertFalse(s.hasWebhook); assertFalse(s.codesActive)
+        assertNull(s.lastTest("FEISHU")); assertEquals("日程",s.prompt)
+    }
+
+    @Test fun newInstallGuideIsDismissibleAndNotAddedToExistingInstall() = isolated("settings-guide") { s,prefs ->
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        assertTrue(s.showSetup)
+        s.showSetup=false; s.dimBlack=true; s.dimNotes=false
+        val reopened=Settings(context,"settings-guide")
+        assertFalse(reopened.showSetup); assertTrue(reopened.dimBlack); assertFalse(reopened.dimNotes)
+        prefs.edit().remove("showSetup").commit()
+        assertFalse(Settings(context,"settings-guide").showSetup)
+    }
 }

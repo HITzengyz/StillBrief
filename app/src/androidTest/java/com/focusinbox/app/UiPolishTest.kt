@@ -27,6 +27,7 @@ class UiPolishTest {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
     private fun main(block: ()->Unit)=ins.runOnMainSync(block)
     private fun navigate(a: MainActivity,page: Int) {
+        if(page!=2 && a.findViewById<View>(R.id.api_key_input)!=null) a.backFromSection()
         main { a.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(page).performClick() }
         val end=SystemClock.uptimeMillis()+3000
         var settled=false
@@ -36,6 +37,7 @@ class UiPolishTest {
             if(!settled) SystemClock.sleep(30)
         }
         assertTrue("Page must settle",settled)
+        if(page==2) a.openSection(R.id.settings_ai)
     }
     private fun views(v: View): Sequence<View> = sequence {
         yield(v); if(v is ViewGroup) for(i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))

@@ -9,8 +9,8 @@ import javax.xml.parsers.DocumentBuilderFactory
 class LocalizationTest {
     private val notice=Notice(1,"key","app","聊天应用","张三","在吗，明天见",1,kind="private")
     private val empty="""{"selected_ids":[],"message":""}"""
-    private fun strings(folder: String): Map<String,String> {
-        val file=listOf(File("src/main/res/$folder/strings.xml"),File("app/src/main/res/$folder/strings.xml")).first { it.isFile }
+    private fun strings(folder: String, resource: String="strings.xml"): Map<String,String> {
+        val file=listOf(File("src/main/res/$folder/$resource"),File("app/src/main/res/$folder/$resource")).first { it.isFile }
         val nodes=DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("string")
         val result=(0 until nodes.length).associate { i ->
             val element=nodes.item(i) as org.w3c.dom.Element
@@ -20,7 +20,8 @@ class LocalizationTest {
         return result
     }
     @Test fun resourceKeysAndNumberedFormatArgumentsMatch() {
-        val zh=strings("values"); val en=strings("values-en")
+        val zh=strings("values")+strings("values","settings_strings.xml")
+        val en=strings("values-en")+strings("values-en","settings_strings.xml")
         assertEquals(zh.keys,en.keys)
         val placeholders=Regex("%([0-9]+)\\$[dsf]")
         zh.forEach { (key,value) ->

@@ -152,12 +152,14 @@ class AppearanceTest {
         val prefs=c.getSharedPreferences("settings",0)
         val savedKey=prefs.getString("provider.${Settings(c).provider.id}.key",null)
         val draft="synthetic-unsaved-appearance-key"
+        activity.openSection(R.id.settings_ai)
         onMain {
             // Every editable field is sanitized before screenshots, including collapsed advanced fields.
             views(content()).filterIsInstance<EditText>().forEach { it.setText("synthetic-preview-only") }
             activity.findViewById<EditText>(R.id.api_key_input).setText(draft)
-            scroll().scrollTo(0,160)
         }
+        activity.backFromSection()
+        onMain { scroll().scrollTo(0,160) }
         await("Settings must scroll before switching") { onMain { scroll().scrollY>0 } }
         val y=onMain { scroll().scrollY }
         screenshot("appearance-light-settings.png")
@@ -166,12 +168,15 @@ class AppearanceTest {
         onMain {
             assertSame(window,activity.window); assertSame(decor,activity.window.decorView)
             assertTrue(activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(2).isSelected)
-            assertEquals(draft,activity.findViewById<EditText>(R.id.api_key_input).text.toString())
+            assertNull(activity.findViewById<EditText>(R.id.api_key_input))
             assertNight(true)
         }
         assertEquals(before,Store(c).use { it.timer() })
         assertEquals(savedKey,prefs.getString("provider.${Settings(c).provider.id}.key",null))
         screenshot("appearance-dark-settings.png")
+        activity.openSection(R.id.settings_ai)
+        onMain { assertEquals(draft,activity.findViewById<EditText>(R.id.api_key_input).text.toString()) }
+        activity.backFromSection()
         choose(AppearanceMode.LIGHT)
         onMain { assertSame(window,activity.window); assertNight(false) }
         assertEquals(before,Store(c).use { it.timer() })

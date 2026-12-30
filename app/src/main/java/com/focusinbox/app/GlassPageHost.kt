@@ -73,7 +73,7 @@ internal class GlassPageHost(context: Context) : FrameLayout(context) {
             fade.shader = LinearGradient(0f, top - fadeDepth, 0f, top.toFloat(),
                 base and 0xffffff, base, Shader.TileMode.CLAMP)
         }
-        val hasGlass = canvas.isHardwareAccelerated && bar.width > 0 && bar.height > 0
+        val hasGlass = bar.visibility==View.VISIBLE && canvas.isHardwareAccelerated && bar.width > 0 && bar.height > 0
         if (Build.VERSION.SDK_INT >= 31 && hasGlass && backdrop != null) {
             // Record only our own page, never the window, dock, or its labels.
             val page = backdrop.begin(width, height)
@@ -83,7 +83,14 @@ internal class GlassPageHost(context: Context) : FrameLayout(context) {
             super.dispatchDraw(canvas)
         }
         // Hide sharp fragments in the gaps. The lens still samples the original page, before this fade.
-        canvas.drawRect(0f, top - fadeDepth, width.toFloat(), height.toFloat(), fade)
+        if(bar.visibility==View.VISIBLE) {
+            canvas.drawRect(0f, top - fadeDepth, width.toFloat(), height.toFloat(), fade)
+        } else {
+            canvas.save()
+            canvas.clipRect(0,top,width,height)
+            canvas.drawColor(base)
+            canvas.restore()
+        }
         if (Build.VERSION.SDK_INT >= 31 && hasGlass && backdrop != null) {
             backdrop.drawGlass(canvas, dock.left + bar.left, top + bar.top, bar.width, bar.height)
         }

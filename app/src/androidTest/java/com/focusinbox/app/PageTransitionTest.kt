@@ -72,23 +72,34 @@ class PageTransitionTest {
             assertTrue(nav.getChildAt(2).isSelected)
             assertFalse(nav.getChildAt(0).isSelected)
         }
-        await { onMain { host.childCount==1 && views(host).any { it is EditText } } }
+        await { onMain { host.childCount==1 && activity.findViewById<View>(R.id.settings_ai)!=null } }
     }
     @Test fun lastSettingScrollsClearOfSaveAndFloatingBar() {
         val nav=activity.findViewById<ViewGroup>(R.id.page_navigation)
         val host=activity.findViewById<FrameLayout>(R.id.page_host)
         onMain { nav.getChildAt(2).performClick() }
-        await { onMain { host.childCount==1 && views(host).any { it is EditText && it.isLaidOut } } }
+        await { onMain { host.childCount==1 && activity.findViewById<View>(R.id.settings_ai)!=null } }
+        onMain {
+            val scroll=views(host).filterIsInstance<ScrollView>().first()
+            scroll.scrollTo(0,scroll.getChildAt(0).height)
+            val last=activity.findViewById<View>(R.id.settings_about)
+            fun top(v: View)=IntArray(2).also { v.getLocationInWindow(it) }[1]
+            assertTrue(top(last)+last.height<=top(nav))
+            assertFalse(views(host).any { it is EditText })
+        }
+        activity.openSection(R.id.settings_ai)
         onMain {
             val scroll=views(host).filterIsInstance<ScrollView>().first()
             val column=scroll.getChildAt(0) as ViewGroup
             val last=column.getChildAt(column.childCount-1)
-            val save=views(activity.window.decorView).filterIsInstance<Button>()
-                .first { it.text==activity.getString(R.string.save_settings) }
+            val save=activity.findViewById<Button>(R.id.settings_save)
             scroll.scrollTo(0, column.height)
             fun top(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[1]
             assertTrue("Last setting must be usable",top(last)+last.height<=top(save))
-            assertTrue("Save must clear navigation",top(save)+save.height<=top(nav))
+            assertEquals(View.GONE,nav.visibility)
+            val rect=android.graphics.Rect()
+            assertTrue(save.getGlobalVisibleRect(rect))
+            assertEquals(save.height,rect.height())
         }
     }
     @Test fun historySwitchKeepsItsHeadingAndDoesNotReplaceThePage() {
@@ -122,10 +133,11 @@ class PageTransitionTest {
             val nav=activity.findViewById<ViewGroup>(R.id.page_navigation)
             val host=activity.findViewById<FrameLayout>(R.id.page_host)
             (nav.getChildAt(2) as Button).performClick()
+            activity.findViewById<View>(R.id.settings_ai).performClick()
             val oldLayer=host.getChildAt(host.childCount-1)
             val api=views(oldLayer).filterIsInstance<EditText>().first()
             api.setText(synthetic)
-            (nav.getChildAt(0) as Button).performClick()
+            activity.findViewById<ViewGroup>(R.id.page_header).getChildAt(0).performClick()
             assertFalse(api.isEnabled)
             assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,oldLayer.importantForAccessibility)
             (nav.getChildAt(1) as Button).performClick()
@@ -133,6 +145,7 @@ class PageTransitionTest {
             assertTrue(nav.getChildAt(2).isSelected)
             assertSame(header,activity.findViewById<View>(R.id.page_header))
             assertSame(nav,activity.findViewById<ViewGroup>(R.id.page_navigation))
+            activity.findViewById<View>(R.id.settings_ai).performClick()
             val current=host.getChildAt(host.childCount-1)
             assertEquals(synthetic,views(current).filterIsInstance<EditText>().first().text.toString())
         }

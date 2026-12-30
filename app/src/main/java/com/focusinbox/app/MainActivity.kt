@@ -1,6 +1,5 @@
 package com.focusinbox.app
 
-import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
@@ -11,8 +10,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.app.AlertDialog
 import android.app.ActivityManager
-import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.os.Build
@@ -20,7 +17,6 @@ import android.content.Intent
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RotateDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -38,26 +34,26 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
-    private lateinit var content: LinearLayout
-    private lateinit var settings: Settings
+    internal lateinit var content: LinearLayout
+    internal lateinit var settings: Settings
     private val handler=Handler(Looper.getMainLooper())
     private var page=0
     private var resumed=false
     private var uiResources: Resources?=null
     private var appliedLanguage: UiLanguage?=null
     private var appliedNight=false
-    private var uiGeneration=0
+    internal var uiGeneration=0
     private var pageScroll: ScrollView?=null
     private val scrollPositions=mutableMapOf<Int,Int>()
-    private val settingsPickers=mutableListOf<Spinner>()
+    internal val settingsPickers=mutableListOf<Spinner>()
     private val dialogs=mutableSetOf<Dialog>()
     override fun getResources(): Resources = uiResources ?: super.getResources()
     override fun getAssets(): AssetManager = uiResources?.assets ?: super.getAssets()
     private lateinit var pageHost: GlassPageHost
-    private lateinit var pageActions: LinearLayout
+    internal lateinit var pageActions: LinearLayout
     private lateinit var pageTransition: PageTransition
     private lateinit var navigation: FocusNavigation
-    private lateinit var headerActions: LinearLayout
+    internal lateinit var headerActions: LinearLayout
     private var focusProgress: FocusProgressView?=null
     private var focusAlerts: LinearLayout?=null
     private var historyTab=0
@@ -76,22 +72,34 @@ class MainActivity : Activity() {
     private var modeButton: Button?=null
     private var noticeDialog: AlertDialog?=null
     private var durationSheet: DurationPicker?=null
-    private var localStatusView: TextView?=null
-    private var apiKeyField: ApiKeyField?=null
-    private var savedForm: SettingsDraft?=null
-    private var captureForm: (() -> SettingsDraft)?=null
-    private fun tr(id: Int,vararg args: Any): String = getString(id,*args)
+    internal var localStatusView: TextView?=null
+    internal var apiKeyField: ApiKeyField?=null
+    internal var draft=SettingsDraft()
+    internal var captureForm: (() -> Unit)?=null
+    internal var activeCheck: Thread?=null
+    private lateinit var pageTitle: TextView
+    private var lastCheck: Button?=null
+    internal fun tr(id: Int,vararg args: Any): String = getString(id,*args)
     override fun attachBaseContext(base: Context) { super.attachBaseContext(LocaleHelper.wrap(base)) }
     override fun onRetainNonConfigurationInstance(): Any {
         rememberScroll()
-        return RetainedScreen(page,if(page==2) captureForm?.invoke() ?: savedForm else savedForm,
+        captureForm?.invoke()
+        return RetainedScreen(page,draft,
             scrollPositions.toMap(),dimFocus?.session)
     }
-    private val tick=object: Runnable { override fun run() { if(page==0) update(); handler.postDelayed(this,1000) } }
-    private val palette get()=Palette(this)
-    private val ink get()=palette.text
-    private val accent get()=palette.accent
-    private fun dp(n: Int)=(n*resources.displayMetrics.density).toInt()
+    private var shownConnection=false
+    private val tick=object: Runnable {
+        override fun run() {
+            if(page==0) update()
+            else if((page==2 || page==4 || page==CHECK_PAGE) && shownConnection!=InboxListener.connected &&
+                activeCheck==null && dialogs.isEmpty()) show(page)
+            handler.postDelayed(this,1000)
+        }
+    }
+    internal val palette get()=Palette(this)
+    internal val ink get()=palette.text
+    internal val accent get()=palette.accent
+    internal fun dp(n: Int)=(n*resources.displayMetrics.density).toInt()
     override fun onCreate(savedInstanceState: Bundle?) {
         settings=Settings(this)
         appliedLanguage=LocaleHelper.current(this)
@@ -104,7 +112,7 @@ class MainActivity : Activity() {
             insets
         }
         val retained=lastNonConfigurationInstance as? RetainedScreen
-        savedForm=retained?.draft
+        draft=retained?.draft ?: SettingsDraft()
         scrollPositions.putAll(retained?.scrollPositions ?: emptyMap())
         createChrome()
         show(retained?.page ?: 0)
@@ -116,7 +124,7 @@ class MainActivity : Activity() {
         resumed=true
         applyWindowColors()
         getSystemService(ActivityManager::class.java).appTasks.forEach { it.setExcludeFromRecents(settings.hideRecents) }
-        if(page==4 || page==5) show(page)
+        if(page==4 || page==5 || page==2 || ((page==CHECK_PAGE || page==DELIVERY_PAGE) && activeCheck==null)) show(page)
         if(localStatusView!=null && page!=5) refreshLocalStatus()
         if(page==0) update(animateClock=false)
         handler.removeCallbacks(tick); handler.post(tick)
@@ -132,11 +140,11 @@ class MainActivity : Activity() {
         if(!isChangingConfigurations) dimFocus?.dismiss()
         super.onStop()
     }
-    override fun onDestroy() { handler.removeCallbacks(tick); pageTransition.clear(); clearPickers(); dimFocus?.dismiss(); dismissPageDialogs(); captureForm=null; super.onDestroy() }
-    private fun label(text: String,size: Float=15f,bold: Boolean=false,parent: LinearLayout=content): TextView = TextView(this).also {
+    override fun onDestroy() { activeCheck?.interrupt(); activeCheck=null; handler.removeCallbacks(tick); pageTransition.clear(); clearPickers(); dimFocus?.dismiss(); dismissPageDialogs(); captureForm=null; super.onDestroy() }
+    internal fun label(text: String,size: Float=15f,bold: Boolean=false,parent: LinearLayout=content): TextView = TextView(this).also {
         it.text=text; it.textSize=size; it.setTextColor(if(size<=13f) palette.secondary else ink); it.setPadding(0,dp(6),0,dp(6)); UiStyle.text(it,if(bold) 600 else 400); parent.addView(it)
     }
-    private fun button(text: String,parent: LinearLayout=content,primary: Boolean=false,action: ()->Unit): Button = Button(this).also {
+    internal fun button(text: String,parent: LinearLayout=content,primary: Boolean=false,action: ()->Unit): Button = Button(this).also {
         it.text=text; it.isAllCaps=false; it.textSize=15f; UiStyle.text(it,500); it.setTextColor(if(primary) palette.onAccent else accent)
         UiMotion.press(it); it.elevation=0f; it.minimumHeight=dp(54); it.setPadding(dp(12),dp(10),dp(12),dp(10))
         it.background=if(primary) UiStyle.primary(this) else {
@@ -145,7 +153,7 @@ class MainActivity : Activity() {
         }
         parent.addView(it,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(5) }); it.setOnClickListener { action() }
     }
-    private fun card(parent: LinearLayout=content): LinearLayout = LinearLayout(this).also {
+    internal fun card(parent: LinearLayout=content): LinearLayout = LinearLayout(this).also {
         it.orientation=LinearLayout.VERTICAL; it.setPadding(dp(18),dp(14),dp(18),dp(14))
         it.background=GradientDrawable().apply { setColor(palette.surface); cornerRadius=dp(20).toFloat() }
         parent.addView(it,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(14); bottomMargin=dp(6) })
@@ -156,7 +164,7 @@ class MainActivity : Activity() {
             id=R.id.page_header; setPadding(dp(20),dp(8),dp(16),dp(4))
             gravity=Gravity.CENTER_VERTICAL; minimumHeight=dp(64)
         }
-        label(tr(R.string.app_name),22f,true,top).apply {
+        pageTitle=label(tr(R.string.app_name),22f,true,top).apply {
             setCompoundDrawablesRelative(UiSymbols.drawable(this@MainActivity,"mark",accent,28),null,null,null)
             compoundDrawablePadding=dp(9)
             layoutParams=LinearLayout.LayoutParams(0,-2,1f)
@@ -171,17 +179,23 @@ class MainActivity : Activity() {
         pageTransition=PageTransition(pageHost)
         setContentView(root)
     }
-    private fun show(which: Int) {
+    internal fun show(which: Int) {
         // A system theme change rebuilds the focus page underneath the dim window.
         if(which!=0) dimFocus?.dismiss()
         dimButton=null
         val previous=page
+        shownConnection=InboxListener.connected
+        activeCheck?.interrupt(); activeCheck=null
+        if(which<=2) {
+            draft.returnTo=2
+            draft.enableOnSave=false
+        } else if(which!=previous && previous in listOf(0,1,CHECK_PAGE)) draft.returnTo=previous
         if(::content.isInitialized) UiMotion.settle(content)
         rememberScroll(); clock?.settle(); apiKeyField?.conceal(); apiKeyField=null; clearPickers(); uiGeneration++
-        if(page==2) savedForm=captureForm?.invoke() ?: savedForm
+        captureForm?.invoke()
         captureForm=null; localStatusView=null
         pageActions.removeAllViews(); pageActions.visibility=View.GONE
-        page=which; nextCheck=null; lastSummary=null; focusProgress=null; focusAlerts=null; clock=null; status=null; roundNote=null; pending=null; startButton=null; pauseButton=null; restButton=null; analyzeButton=null; modeButton=null
+        page=which; lastCheck=null; nextCheck=null; lastSummary=null; focusProgress=null; focusAlerts=null; clock=null; status=null; roundNote=null; pending=null; startButton=null; pauseButton=null; restButton=null; analyzeButton=null; modeButton=null
         val scroll=pageHost.newScroll(); pageScroll=scroll
         val generation=uiGeneration
         val restoreY=scrollPositions[which] ?: 0
@@ -194,8 +208,29 @@ class MainActivity : Activity() {
         content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(20),dp(4),dp(20),dp(24)) }
         scroll.addView(content)
         headerActions.removeAllViews()
-        navigation.select(which.coerceAtMost(2),resumed)
-        when(which) { 0 -> home(); 1 -> history(); 2 -> preferences(); 3 -> filtersPage(); 4 -> backgroundPage(); 5 -> localNotificationPage() }
+        val rootPage=which<=2
+        navigation.visibility=if(rootPage) View.VISIBLE else View.GONE
+        pageActions.setPadding(dp(20),0,dp(20),dp(if(rootPage) 4 else 16))
+        navigation.select(which.coerceAtMost(2),resumed && rootPage)
+        if(which<=2) pageTitle.apply {
+            text=tr(when(which) { 1 -> R.string.nav_notices; 2 -> R.string.nav_settings; else -> R.string.app_name })
+            setCompoundDrawablesRelative(if(which==0) UiSymbols.drawable(this@MainActivity,"mark",accent,28) else null,null,null,null)
+            setOnClickListener(null); isClickable=false; contentDescription=null
+        }
+        when(which) {
+            0 -> home()
+            1 -> history()
+            2 -> preferences()
+            3 -> filtersPage()
+            4 -> backgroundPage()
+            5 -> localNotificationPage()
+            AI_PAGE -> aiPage()
+            DELIVERY_PAGE -> deliveryPage()
+            CHECK_PAGE -> diagnosticsPage()
+            DATA_PAGE -> dataPage()
+            ABOUT_PAGE -> aboutPage()
+            DIM_PAGE -> dimPage()
+        }
         val changing=resumed && previous!=which
         val direction=when {
             which<previous -> PageTransition.Direction.BACK
@@ -206,15 +241,15 @@ class MainActivity : Activity() {
         UiMotion.revealActions(headerActions,changing)
         UiMotion.revealActions(pageActions,changing)
     }
-    private fun row(parent: LinearLayout=content): LinearLayout = LinearLayout(this).also {
+    internal fun row(parent: LinearLayout=content): LinearLayout = LinearLayout(this).also {
         it.gravity=Gravity.CENTER_VERTICAL; parent.addView(it,LinearLayout.LayoutParams(-1,-2))
     }
-    private fun quietAction(text: String,parent: LinearLayout=content,icon: String="chevron",tint: Int=accent,action: ()->Unit): Button = button(text,parent,action=action).apply {
+    internal fun quietAction(text: String,parent: LinearLayout=content,icon: String="chevron",tint: Int=accent,action: ()->Unit): Button = button(text,parent,action=action).apply {
         minimumHeight=dp(48); gravity=Gravity.CENTER_VERTICAL or Gravity.START; setTextColor(tint)
         setCompoundDrawablesWithIntrinsicBounds(null,null,UiSymbols.drawable(this@MainActivity,icon,tint,18),null)
         background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(palette.ripple),android.graphics.drawable.ColorDrawable(Color.TRANSPARENT),null)
     }
-    private fun availabilityColor(available: Boolean?)=when(available) { true -> palette.success; false -> palette.error; null -> palette.secondary }
+    internal fun availabilityColor(available: Boolean?)=when(available) { true -> palette.success; false -> palette.error; null -> palette.secondary }
     private fun batchStateColor(state: String)=when(state) {
         "DONE","EMPTY" -> palette.success
         "FAILED","SEND_FAILED" -> palette.error
@@ -222,17 +257,26 @@ class MainActivity : Activity() {
     }
     private fun coloredStatus(prefix: String,value: String,color: Int): CharSequence = android.text.SpannableStringBuilder(prefix).append(
         value,android.text.style.ForegroundColorSpan(color),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-    private fun statusLine(title: Int,value: String,available: Boolean?,parent: LinearLayout) {
+    internal fun statusLine(title: Int,value: String,available: Boolean?,parent: LinearLayout) {
         label("",14f,parent=parent).text=coloredStatus(tr(R.string.status_prefix,tr(title)),value,availabilityColor(available))
     }
-    private fun divider(parent: LinearLayout=content,space: Int=8) {
+    internal fun divider(parent: LinearLayout=content,space: Int=8) {
         parent.addView(View(this).apply { setBackgroundColor(palette.outline); alpha=0.65f; importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },
             LinearLayout.LayoutParams(-1,dp(1).coerceAtLeast(1)).apply { topMargin=dp(space); bottomMargin=dp(space) })
     }
-    private fun subpage(title: String) {
-        val heading=row()
-        quietAction(tr(R.string.design_back),heading,"back") { show(2) }.apply { layoutParams=LinearLayout.LayoutParams(dp(84),dp(48)) }
-        label(title,22f,true,heading).layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+    internal fun subpage(title: String) {
+        pageTitle.apply {
+            text=title; minimumHeight=dp(48)
+            setCompoundDrawablesRelative(UiSymbols.drawable(this@MainActivity,"back",ink,22),null,null,null)
+            contentDescription=tr(R.string.design_back)+" · "+title
+            setOnClickListener { closePage() }
+        }
+    }
+    internal fun closePage() {
+        val origin=draft.returnTo
+        draft.returnTo=2
+        draft.enableOnSave=false
+        show(origin)
     }
     private fun home() {
         modeButton=quietAction("",headerActions,"down") { chooseFocusMode() }.apply {
@@ -288,7 +332,7 @@ class MainActivity : Activity() {
         dimButton=button(tr(R.string.dim_start),primary) {
             if(startButton?.visibility==View.VISIBLE) TimerEngine.start(this)
             val timer=Store(this).use { it.timer() }
-            if(timer.state=="RUNNING" && dimFocus==null) showDimFocus(DimFocusDialog.Session(timer.roundId))
+            if(timer.state=="RUNNING" && dimFocus==null) showDimFocus(DimFocusDialog.Session(timer.roundId).apply { hidden=settings.dimBlack })
             update(animateClock=false)
         }.apply {
             id=R.id.dim_focus
@@ -327,7 +371,7 @@ class MainActivity : Activity() {
         }
         val summary=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(4),dp(9),dp(4),0) }
         content.addView(summary)
-        quietAction(tr(R.string.design_last_round),summary) { historyTab=0; show(1) }.apply { layoutParams=LinearLayout.LayoutParams(-1,-2); setPadding(0,0,0,0); setTextColor(palette.secondary); textSize=13f }
+        lastCheck=quietAction(tr(R.string.prefs_last_label),summary) { openSummaries() }.apply { layoutParams=LinearLayout.LayoutParams(-1,-2); setPadding(0,0,0,0); setTextColor(palette.secondary); textSize=13f }
         lastSummary=label("",16f,parent=summary).apply { setPadding(0,0,0,dp(8)); setLineSpacing(dp(3).toFloat(),1f) }
         focusAlerts=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; content.addView(focusAlerts)
         if(settings.enabled && settings.destination==DeliveryTarget.LOCAL) {
@@ -422,24 +466,31 @@ class MainActivity : Activity() {
                 visibility=if(t.state=="IDLE") View.INVISIBLE else View.VISIBLE
                 if(visibility==View.VISIBLE) RoundNotes.bind(this,t)
             }
-            val last=db.batches().firstOrNull()
+            val checked=db.lastFocusCheck()
+            val last=checked?.batch
+            lastCheck?.text=if(checked!=null && (last==null || last.state in setOf("DONE","EMPTY","READY","SENDING","SEND_FAILED","UNCERTAIN"))) {
+                val stamp=if(dayBucket(checked.at)==R.string.prefs_today) displayTime(checked.at) else briefTime(checked.at)
+                tr(R.string.prefs_last_checked,stamp,checked.count)
+            } else tr(R.string.prefs_last_label)
             focusProgress?.progress=if(t.state=="IDLE") 1f else (millis.toFloat()/t.interval.coerceAtLeast(1)).coerceIn(0f,1f)
             pending?.text=tr(R.string.design_notice_count,count)
             nextCheck?.text=if(t.state=="RUNNING") android.text.format.DateFormat.getTimeFormat(this).format(Date(t.end)) else "—"
             lastSummary?.apply {
-                (parent as View).visibility=if(last==null) View.GONE else View.VISIBLE
-                text=last?.let { if(it.message.isNotBlank()) it.message else stateName(it.state) }.orEmpty()
-                setTextColor(if(last!=null && last.message.isBlank()) batchStateColor(last.state) else ink)
+                (parent as View).visibility=if(checked==null) View.GONE else View.VISIBLE
+                text=last?.let { if(it.message.isNotBlank()) it.message else if(it.state=="EMPTY") tr(R.string.prefs_no_reminder) else stateName(it.state) } ?: tr(R.string.prefs_no_new)
+                setTextColor(if(last==null) palette.secondary else if(last.message.isBlank()) batchStateColor(last.state) else ink)
             }
             focusAlerts?.let { alerts ->
-                val signature="${InboxListener.connected}:${TimerEngine.exact(this)}:${settings.enabled}:${last?.error.orEmpty()}"
+                val setup=if(settings.showSetup && t.state=="IDLE") setupStep() else 0
+                val signature="$setup:${InboxListener.connected}:${TimerEngine.exact(this)}:${settings.enabled}:${last?.error.orEmpty()}"
                 if(alerts.tag==signature) return@let
                 alerts.tag=signature
                 alerts.removeAllViews()
-                if(!InboxListener.connected) quietAction(tr(R.string.design_listener_action),alerts,tint=palette.error) { openSystem(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                if(!TimerEngine.exact(this) && Build.VERSION.SDK_INT>=31) quietAction(tr(R.string.design_alarm_action),alerts,tint=palette.error) { openSystem(Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:$packageName"))) }
-                if(!settings.enabled) quietAction(tr(R.string.design_ai_disabled),alerts,tint=palette.secondary) { show(2) }
-                if(last!=null && last.error.isNotEmpty()) quietAction(LocaleHelper.renderError(this,last.error),alerts,tint=palette.error) { show(1) }
+                if(setup!=0) setupBanner(alerts,setup)
+                if(setup==0 && !InboxListener.connected) quietAction(tr(R.string.design_listener_action),alerts,tint=palette.error) { openSystem(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                if(setup==0 && !TimerEngine.exact(this) && Build.VERSION.SDK_INT>=31) quietAction(tr(R.string.design_alarm_action),alerts,tint=palette.error) { openSystem(Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:$packageName"))) }
+                if(setup==0 && !settings.enabled) quietAction(tr(R.string.design_ai_disabled),alerts,tint=palette.secondary) { show(2) }
+                if(last!=null && last.error.isNotEmpty()) quietAction(LocaleHelper.renderError(this,last.error),alerts,tint=palette.error) { openSummaries() }
             }
         }
     }
@@ -447,6 +498,22 @@ class MainActivity : Activity() {
     private fun kindName(kind: String)=mapOf("private" to tr(R.string.kind_private),"group" to tr(R.string.kind_group),"message" to tr(R.string.kind_message),"mail" to tr(R.string.kind_mail),"sms" to tr(R.string.kind_sms),"call" to tr(R.string.kind_call),"missed_call" to tr(R.string.kind_missed_call))[kind] ?: tr(R.string.kind_unknown)
     private fun time(t: Long)=SimpleDateFormat(tr(R.string.date_pattern),Locale.forLanguageTag(settings.language.tag)).format(Date(t))
     private fun briefTime(at: Long): String = SimpleDateFormat("MM-dd HH:mm",Locale.forLanguageTag(settings.language.tag)).format(Date(at))
+    private fun displayTime(at: Long): String = if(dayBucket(at)==R.string.prefs_older) briefTime(at)
+        else SimpleDateFormat("HH:mm",Locale.forLanguageTag(settings.language.tag)).format(Date(at))
+    private fun dayBucket(at: Long): Int {
+        val day=java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val now=java.time.LocalDate.now()
+        return when(day) {
+            now -> R.string.prefs_today
+            now.minusDays(1) -> R.string.prefs_yesterday
+            else -> R.string.prefs_older
+        }
+    }
+    internal fun openSummaries() {
+        historyTab=0
+        scrollPositions.remove(1)
+        show(1)
+    }
     private fun history() {
         quietAction(tr(R.string.design_filters),headerActions,"",palette.secondary) { show(3) }.apply {
             setCompoundDrawables(null,null,null,null); layoutParams=LinearLayout.LayoutParams(-2,-2)
@@ -506,51 +573,55 @@ class MainActivity : Activity() {
     }
     private fun historyRows(section: LinearLayout) {
         Store(this).use { db ->
-            val batches=db.batches()
             if(historyTab==0) {
-            if(batches.isEmpty()) label(tr(R.string.history_empty),13f,parent=section)
-            batches.forEach { b ->
-                val c=card(section)
-                if(b.message.isNotBlank()) label(b.message,17f,parent=c).apply {
-                    setTextIsSelectable(true); setLineSpacing(dp(3).toFloat(),1f)
+                val batches=db.batches()
+                if(batches.isEmpty()) label(tr(R.string.history_empty),13f,parent=section)
+                batches.groupBy { dayBucket(it.created) }.forEach { (day,items) ->
+                    groupCaption(tr(day),section)
+                    items.forEach { b ->
+                        val c=card(section)
+                        if(b.message.isNotBlank()) label(b.message,17f,parent=c).apply {
+                            setTextIsSelectable(true); setLineSpacing(dp(3).toFloat(),1f)
+                        }
+                        label("",13f,parent=c).text=coloredStatus("${displayTime(b.created)} · ${targetName(b.target)} · ",stateName(b.state),batchStateColor(b.state))
+                        if(b.instantKey.isNotEmpty()) label(tr(R.string.codes_record),12f,parent=c)
+                        if(b.error.isNotBlank()) label(LocaleHelper.renderError(this,b.error),14f,parent=c).setTextColor(palette.error)
+                        val unprocessed=b.state in setOf("QUEUED","WAITING_RETRY","FAILED")
+                        val records=if(unprocessed) db.visibleNotices(b.id) else db.notices(b.id)
+                        divider(c,2)
+                        quietAction(tr(R.string.design_details,records.size),c) { showNotices(Store(this).use { if(unprocessed) it.visibleNotices(b.id) else it.notices(b.id) },!unprocessed,b) }.apply {
+                            textSize=13f; setTextColor(palette.secondary); setPadding(0,0,0,0); UiStyle.text(this)
+                        }
+                        if(b.state in setOf("FAILED","SEND_FAILED","UNCERTAIN") && (b.instantKey.isEmpty() || (settings.codesActive && VerificationCodes.fresh(b.created,System.currentTimeMillis())))) button(tr(R.string.retry_manual),c) {
+                            val requested=settings.destination
+                            val changing=requested!=b.target
+                            val reason=if(b.state=="UNCERTAIN") tr(R.string.retry_uncertain_target,targetName(b.target)) else if(b.state=="SEND_FAILED") tr(R.string.retry_send) else tr(R.string.retry_analysis)
+                            val route=if(changing) tr(R.string.retry_change_target,targetName(requested),targetName(b.target)) else tr(R.string.retry_same_target,targetName(b.target))
+                            alert().setTitle(tr(R.string.retry_title)).setMessage(reason+"\n\n"+route)
+                                .setNegativeButton(tr(R.string.cancel),null).setPositiveButton(tr(R.string.retry_confirm)) { _,_ -> BatchEngine.retry(this,b.id,if(changing) requested else null); show(1) }.show()
+                        }
+                    }
                 }
-                label("",13f,parent=c).text=coloredStatus("${briefTime(b.created)} · ${targetName(b.target)} · ",stateName(b.state),batchStateColor(b.state))
-                if(b.instantKey.isNotEmpty()) label(tr(R.string.codes_record),12f,parent=c)
-                if(b.error.isNotBlank()) label(LocaleHelper.renderError(this,b.error),14f,parent=c).setTextColor(palette.error)
-                val unprocessed=b.state in setOf("QUEUED","WAITING_RETRY","FAILED")
-                val records=if(unprocessed) db.visibleNotices(b.id) else db.notices(b.id)
-                divider(c,2)
-                quietAction(tr(R.string.design_details,records.size),c) { showNotices(Store(this).use { if(unprocessed) it.visibleNotices(b.id) else it.notices(b.id) },!unprocessed,b) }.apply {
-                    textSize=13f; setTextColor(palette.secondary); setPadding(0,0,0,0); UiStyle.text(this)
-                }
-                if(b.state in setOf("FAILED","SEND_FAILED","UNCERTAIN") && (b.instantKey.isEmpty() || (settings.codesActive && VerificationCodes.fresh(b.created,System.currentTimeMillis())))) button(tr(R.string.retry_manual),c) {
-                    val requested=settings.destination
-                    val changing=requested!=b.target
-                    val reason=if(b.state=="UNCERTAIN") tr(R.string.retry_uncertain_target,targetName(b.target)) else if(b.state=="SEND_FAILED") tr(R.string.retry_send) else tr(R.string.retry_analysis)
-                    val route=if(changing) tr(R.string.retry_change_target,targetName(requested),targetName(b.target)) else tr(R.string.retry_same_target,targetName(b.target))
-                    alert().setTitle(tr(R.string.retry_title)).setMessage(reason+"\n\n"+route)
-                        .setNegativeButton(tr(R.string.cancel),null).setPositiveButton(tr(R.string.retry_confirm)) { _,_ -> BatchEngine.retry(this,b.id,if(changing) requested else null); show(1) }.show()
-                }
-            }
             } else {
                 val notices=db.recent()
                 if(notices.isEmpty()) label(tr(R.string.design_no_notifications),14f,parent=section)
-                else {
+                else notices.groupBy { dayBucket(it.at) }.forEach { (day,items) ->
+                    groupCaption(tr(day),section)
                     val list=card(section).apply { setPadding(dp(16),dp(2),dp(12),dp(4)) }
-                    notices.forEachIndexed { i,n ->
+                    items.forEachIndexed { i,n ->
                         if(i>0) divider(list,0)
-                        noticeRow(list,n,false)
+                        noticeRow(list,n,false,grouped=true)
                     }
                 }
             }
         }
     }
-    private fun noticeRow(c: LinearLayout,n: Notice,audit: Boolean) {
+    private fun noticeRow(c: LinearLayout,n: Notice,audit: Boolean,grouped: Boolean=false) {
         val header=row(c)
         label(listOf(n.app,n.title).filter(String::isNotBlank).joinToString(" · "),14f,true,header).apply {
             layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(8) }
         }
-        label(briefTime(n.at),12f,parent=header).layoutParams=LinearLayout.LayoutParams(-2,-2)
+        label(if(grouped) displayTime(n.at) else time(n.at),12f,parent=header).layoutParams=LinearLayout.LayoutParams(-2,-2)
         quietAction("",header,"more") { filterNotice(n) }.apply {
             layoutParams=LinearLayout.LayoutParams(dp(48),dp(48)); setPadding(dp(14),dp(12),dp(14),dp(12))
             contentDescription=tr(R.string.filter_notice); tooltipText=contentDescription
@@ -573,7 +644,7 @@ class MainActivity : Activity() {
         notices.forEach { divider(list,0); noticeRow(list,it,audit) }
         noticeDialog=alert().setTitle(tr(R.string.batch_complete_records)).setView(ScrollView(this).apply { addView(list) }).setPositiveButton(tr(R.string.close),null).show()
     }
-    private fun filterNotice(n: Notice) {
+    internal fun filterNotice(n: Notice,returnPage: Int=1) {
         val choices=mutableListOf(tr(R.string.filter_body_option,n.app),tr(R.string.filter_app_option,n.app))
         if(n.channelId.isNotBlank()) choices.add(tr(R.string.filter_channel_option,n.app,n.channelId))
         alert().setTitle(tr(R.string.filter_scope_title)).setItems(choices.toTypedArray()) { _,which ->
@@ -586,254 +657,16 @@ class MainActivity : Activity() {
             }
             alert().setTitle(tr(R.string.filter_save_title)).setMessage(scope+"\n\n"+tr(R.string.filter_effect_help))
                 .setNegativeButton(tr(R.string.cancel),null).setPositiveButton(tr(R.string.filter_save)) { _,_ ->
-                    Store(this).use { it.addFilter(kind,n.pkg,n.app,value) }; noticeDialog?.dismiss(); noticeDialog=null; toast(tr(R.string.filter_saved)); show(1)
+                    Store(this).use { it.addFilter(kind,n.pkg,n.app,value) }; noticeDialog?.dismiss(); noticeDialog=null; toast(tr(R.string.filter_saved)); show(returnPage)
                 }.show()
         }.show()
     }
-    private fun field(title: String,value: String,secret: Boolean=false,multiline: Boolean=false,parent: LinearLayout=content): EditText {
+    internal fun field(title: String,value: String,secret: Boolean=false,multiline: Boolean=false,parent: LinearLayout=content): EditText {
         label(title,14f,true,parent)
-        return EditText(this).also { it.contentDescription=title; it.setText(value); it.textSize=14f; it.inputType=if(secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else if(multiline) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE else InputType.TYPE_CLASS_TEXT; it.setSingleLine(!multiline); if(secret) it.maskSecret(); UiStyle.field(it); parent.addView(it,LinearLayout.LayoutParams(-1,-2)) }
-    }
-    private fun preferences() {
-        val generation=uiGeneration
-        val languages=UiLanguage.entries.toList()
-        label(tr(R.string.language_title),14f,true)
-        val languagePicker=MintSpinner(this,listOf(tr(R.string.language_chinese),tr(R.string.language_english)),languages.indexOf(settings.language),tr(R.string.language_title))
-        settingsPickers.add(languagePicker)
-        content.addView(languagePicker,LinearLayout.LayoutParams(-1,-2))
-        label(tr(R.string.appearance_title),14f,true)
-        val appearances=AppearanceMode.entries.toList()
-        val appearancePicker=MintSpinner(this,listOf(tr(R.string.appearance_system),tr(R.string.appearance_light),tr(R.string.appearance_dark)),appearances.indexOf(settings.appearance),tr(R.string.appearance_title)).apply { id=R.id.appearance_picker }
-        settingsPickers.add(appearancePicker)
-        content.addView(appearancePicker,LinearLayout.LayoutParams(-1,-2))
-        val generalViews=(0 until content.childCount).map { content.getChildAt(it) }
-        generalViews.forEach { content.removeView(it) }
-        val retainedForm=savedForm
-        val aiStart=content.childCount
-        label(tr(R.string.design_ai_group),17f,true)
-        var selected=retainedForm?.selected ?: settings.provider
-        var selectedTarget=retainedForm?.destination ?: settings.destination
-        var remoteLoaded=retainedForm?.remoteLoaded ?: (selectedTarget==DeliveryTarget.FEISHU)
-        val drafts=retainedForm?.providers?.toMutableMap() ?: mutableMapOf()
-        var keyError=false
-        fun secret(read: ()->String): String = try { read() } catch(_: Exception) { keyError=true; "" }
-        fun load(p: Provider): AiConfig = try { settings.config(p) } catch(_: Exception) {
-            keyError=true; AiConfig(p,"",settings.providerEndpoint(p),settings.providerModel(p),settings.prompt)
-        }
-        val initial=drafts.getOrPut(selected) { load(selected) }
-        label(tr(R.string.provider_label),13f)
-        val providers=Provider.entries.toList()
-        val picker=MintSpinner(this,providers.map { it.title },providers.indexOf(selected),tr(R.string.provider_label))
-        settingsPickers.add(picker); content.addView(picker,LinearLayout.LayoutParams(-1,-2))
-        val providerHint=label(tr(R.string.provider_form_hint,selected.title,settings.provider.title),12f).apply { visibility=if(selected==settings.provider) View.GONE else View.VISIBLE }
-        val apiLabel=label(tr(R.string.api_key_label,selected.title),13f)
-        val keyField=ApiKeyField(this,initial.key); apiKeyField=keyField
-        val api=keyField.editText
-        content.addView(keyField,LinearLayout.LayoutParams(-1,-2))
-        val aiEnd=content.childCount
-        val deliveryStart=content.childCount
-        label(tr(R.string.design_reminders_group),17f,true)
-        label(tr(R.string.delivery_label),13f)
-        val targets=DeliveryTarget.entries.toList()
-        val targetPicker=MintSpinner(this,targets.map { targetName(it) },targets.indexOf(selectedTarget),tr(R.string.delivery_label))
-        settingsPickers.add(targetPicker); content.addView(targetPicker,LinearLayout.LayoutParams(-1,-2))
-        val targetHint=label(tr(R.string.delivery_form_hint,targetName(selectedTarget),targetName(settings.destination)),12f).apply { visibility=if(selectedTarget==settings.destination) View.GONE else View.VISIBLE }
-        val enabled=Switch(this).apply { UiStyle.toggle(this); text=tr(R.string.cloud_enable); isChecked=retainedForm?.enabled ?: settings.enabled; tag=retainedForm?.consent==true }; content.addView(enabled)
-        enabled.setOnCheckedChangeListener { _,on ->
-            if(on && !settings.enabled) alert().setTitle(tr(R.string.cloud_consent_title))
-                .setMessage(tr(R.string.cloud_consent_text))
-                .setPositiveButton(tr(R.string.cloud_consent_yes)) { _,_ -> enabled.tag=true }
-                .setNegativeButton(tr(R.string.cancel)) { _,_ -> enabled.isChecked=false }.setOnCancelListener { enabled.isChecked=false }.show()
-        }
-        val remoteArea=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; visibility=if(selectedTarget==DeliveryTarget.FEISHU) View.VISIBLE else View.GONE }
-        content.addView(remoteArea)
-        val codes=Switch(this).apply { UiStyle.toggle(this); text=tr(R.string.codes_enable); isChecked=retainedForm?.forwardCodes ?: settings.forwardCodes }; remoteArea.addView(codes)
-        
-        val hook=field(tr(R.string.webhook_label),if(remoteLoaded) retainedForm?.webhook ?: secret { settings.webhook } else "",true,parent=remoteArea)
-        
-        val localArea=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; visibility=if(selectedTarget==DeliveryTarget.LOCAL) View.VISIBLE else View.GONE }
-        content.addView(localArea)
-        localStatusView=label("",14f,true,parent=localArea)
-        divider(localArea,0)
-        quietAction(tr(R.string.local_settings_title),localArea) { show(5) }
-        refreshLocalStatus()
-        val deliveryEnd=content.childCount
-        val keyNotice=label(if(keyError) tr(R.string.key_unreadable) else "",12f).apply { visibility=if(keyError) View.VISIBLE else View.GONE }
-        pageActions.visibility=View.VISIBLE
-        button(tr(R.string.save_settings),pageActions,primary=true) {
-            when {
-                enabled.isChecked && api.text.isBlank() -> toast(tr(R.string.configure_ai_required))
-                (enabled.isChecked || codes.isChecked) && selectedTarget==DeliveryTarget.FEISHU && !Network.validUrl(hook.text.toString().trim(),true) -> toast(tr(R.string.configure_required))
-                enabled.isChecked && !settings.enabled && enabled.tag!=true -> toast(tr(R.string.consent_required))
-                else -> try {
-                    settings.saveBasic(selected,api.text.toString().trim(),hook.text.toString().trim(),enabled.isChecked,selectedTarget,codes.isChecked)
-                    FocusWidgets.refresh(this)
-                    providerHint.visibility=View.GONE
-                    targetHint.visibility=View.GONE
-                    toast(tr(R.string.basic_saved,selected.title))
-                } catch(_: Exception) { settings.enabled=false; toast(tr(R.string.key_save_failed)) }
-            }
-        }
-        val advanced=LinearLayout(this).apply { id=R.id.advanced_fields; orientation=LinearLayout.VERTICAL; visibility=if(retainedForm?.expanded==true) View.VISIBLE else View.GONE }
-        fun toggleAction()=tr(if(advanced.visibility==View.VISIBLE) R.string.advanced_collapse else R.string.advanced_expand)
-        val toggle=quietAction(tr(R.string.advanced_title),icon="down") {}.apply {
-            id=R.id.advanced_toggle
-            contentDescription=toggleAction()
-        }
-        val chevron=RotateDrawable().apply {
-            drawable=toggle.compoundDrawables[2]
-            toDegrees=180f
-            level=if(advanced.visibility==View.VISIBLE) 10000 else 0
-        }
-        toggle.setCompoundDrawablesWithIntrinsicBounds(null,null,chevron,null)
-        val turn=ObjectAnimator.ofInt(chevron,"level",0,10000).apply { duration=220; interpolator=UiMotion.glide }
-        toggle.setOnClickListener {
-            UiMotion.changeLayout(content) {
-                advanced.visibility=if(advanced.visibility==View.GONE) View.VISIBLE else View.GONE
-                toggle.contentDescription=toggleAction()
-            }
-            turn.cancel()
-            val end=if(advanced.visibility==View.VISIBLE) 10000 else 0
-            if(ValueAnimator.areAnimatorsEnabled()) {
-                turn.setIntValues(chevron.level,end)
-                turn.start()
-            } else chevron.level=end
-        }
-        content.addView(advanced)
-        label(tr(R.string.advanced_help),12f,parent=advanced)
-        val endpoint=field(tr(R.string.endpoint_label),initial.endpoint,parent=advanced)
-        val model=field(tr(R.string.model_label),initial.model,parent=advanced)
-        val signingArea=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; visibility=if(selectedTarget==DeliveryTarget.FEISHU) View.VISIBLE else View.GONE }
-        advanced.addView(signingArea)
-        val sign=field(tr(R.string.signing_label),if(remoteLoaded) retainedForm?.signingKey ?: secret { settings.signingKey } else "",true,parent=signingArea)
-        label(tr(R.string.signing_help),12f,parent=signingArea)
-        val prompt=field(tr(R.string.prompt_label),retainedForm?.prompt ?: settings.prompt,multiline=true,parent=advanced)
-        button(tr(R.string.save_advanced),advanced) {
-            when {
-                !Network.validUrl(endpoint.text.toString().trim()) -> toast(tr(R.string.endpoint_invalid))
-                model.text.isBlank() -> toast(tr(R.string.error_model_required))
-                else -> try {
-                    settings.saveAdvanced(selected,endpoint.text.toString().trim(),model.text.toString().trim(),sign.text.toString().trim(),prompt.text.toString(),selectedTarget)
-                    toast(tr(R.string.advanced_saved,selected.title,settings.provider.title))
-                } catch(_: Exception) { toast(tr(R.string.advanced_failed)) }
-            }
-        }
-        // Install after all fields exist. Repeated asynchronous initial selection is a no-op.
-        picker.onItemSelectedListener=object: AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: AdapterView<*>?,view: View?,position: Int,id: Long) {
-                if(generation!=uiGeneration || position!=picker.selectedItemPosition) return
-                val next=providers[position]
-                if(next==selected) return
-                drafts[selected]=AiConfig(selected,api.text.toString(),endpoint.text.toString(),model.text.toString(),prompt.text.toString())
-                selected=next
-                val draft=drafts.getOrPut(next) { load(next) }
-                keyField.conceal(); apiLabel.text=tr(R.string.api_key_label,next.title); api.setText(draft.key); endpoint.setText(draft.endpoint); model.setText(draft.model)
-                providerHint.text=tr(R.string.provider_form_hint,next.title,settings.provider.title)
-                providerHint.visibility=if(next==settings.provider) View.GONE else View.VISIBLE
-                if(keyError) { keyNotice.text=tr(R.string.provider_key_unreadable); keyNotice.visibility=View.VISIBLE }
-            }
-        }
-        targetPicker.onItemSelectedListener=object: AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: AdapterView<*>?,view: View?,position: Int,id: Long) {
-                if(generation!=uiGeneration || position!=targetPicker.selectedItemPosition || targets[position]==selectedTarget) return
-                selectedTarget=targets[position]
-                if(selectedTarget==DeliveryTarget.FEISHU && !remoteLoaded) {
-                    hook.setText(secret { settings.webhook }); sign.setText(secret { settings.signingKey }); remoteLoaded=true
-                    if(keyError) { keyNotice.text=tr(R.string.key_unreadable); keyNotice.visibility=View.VISIBLE }
-                }
-                UiMotion.changeLayout(content) {
-                    remoteArea.visibility=if(selectedTarget==DeliveryTarget.FEISHU) View.VISIBLE else View.GONE
-                    signingArea.visibility=remoteArea.visibility
-                    localArea.visibility=if(selectedTarget==DeliveryTarget.LOCAL) View.VISIBLE else View.GONE
-                    targetHint.text=tr(R.string.delivery_form_hint,targetName(selectedTarget),targetName(settings.destination))
-                    targetHint.visibility=if(selectedTarget==settings.destination) View.GONE else View.VISIBLE
-                    refreshLocalStatus()
-                }
-            }
-        }
-        captureForm={
-            val saved=drafts.toMutableMap()
-            saved[selected]=AiConfig(selected,api.text.toString(),endpoint.text.toString(),model.text.toString(),prompt.text.toString(),settings.language)
-            SettingsDraft(selected,saved,hook.text.toString(),sign.text.toString(),prompt.text.toString(),enabled.isChecked,enabled.tag==true,advanced.visibility==View.VISIBLE,selectedTarget,remoteLoaded,codes.isChecked)
-        }
-        appearancePicker.onItemSelectedListener=object: AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: AdapterView<*>?,view: View?,position: Int,id: Long) {
-                if(generation!=uiGeneration || position!=appearancePicker.selectedItemPosition || appearances[position]==settings.appearance) return
-                savedForm=captureForm?.invoke()
-                settings.appearance=appearances[position]
-                refreshLanguage(settings.language,force=true)
-                FocusWidgets.refresh(this@MainActivity)
-            }
-        }
-        languagePicker.onItemSelectedListener=object: AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: AdapterView<*>?,view: View?,position: Int,id: Long) {
-                if(generation!=uiGeneration || position!=languagePicker.selectedItemPosition || languages[position]==settings.language) return
-                savedForm=captureForm?.invoke()
-                LocaleHelper.change(this@MainActivity,languages[position])
-                refreshLanguage(languages[position])
-            }
-        }
-        // Group existing controls without replacing their listeners, drafts or save semantics.
-        val aiViews=(aiStart until aiEnd).map { content.getChildAt(it) }
-        val deliveryViews=(deliveryStart until deliveryEnd).map { content.getChildAt(it) }
-        fun group(views: List<View>,index: Int): LinearLayout {
-            val section=LinearLayout(this).apply {
-                orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(14),dp(18),dp(14))
-                background=GradientDrawable().apply { setColor(palette.surface); cornerRadius=dp(20).toFloat() }
-            }
-            views.forEach { content.removeView(it); section.addView(it) }
-            content.addView(section,index,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(14); bottomMargin=dp(6) })
-            return section
-        }
-        val aiGroup=group(aiViews,aiStart)
-        val deliveryIndex=content.indexOfChild(deliveryViews.first())
-        val deliveryGroup=group(deliveryViews,deliveryIndex)
-        deliveryGroup.removeView(enabled); aiGroup.addView(enabled)
-        enabled.minimumHeight=dp(48); enabled.textSize=14f
-        content.removeView(toggle); content.removeView(advanced)
-        divider(aiGroup); aiGroup.addView(toggle); aiGroup.addView(advanced)
-        val general=card(); label(tr(R.string.design_general_group),17f,true,general)
-        generalViews.forEachIndexed { i,view -> if(i==2) divider(general); general.addView(view) }
-        val management=card(); label(tr(R.string.management_title),17f,true,management)
-        quietAction(tr(R.string.background_title),management) { show(4) }
-        divider(management,0)
-        quietAction(tr(R.string.filters_title),management) { show(3) }
-        label(tr(R.string.retention_help),12f)
-        button(tr(R.string.delete_records)) {
-            alert().setTitle(tr(R.string.delete_records_title)).setMessage(tr(R.string.delete_records_help))
-                .setNegativeButton(tr(R.string.cancel),null).setPositiveButton(tr(R.string.delete)) { _,_ -> toast(if(Store(this).use { it.clear() }) tr(R.string.records_deleted) else tr(R.string.records_busy)) }.show()
-        }
-        button(tr(R.string.delete_keys)) { alert().setTitle(tr(R.string.delete_keys_title)).setMessage(tr(R.string.delete_keys_help))
-            .setNegativeButton(tr(R.string.cancel),null).setPositiveButton(tr(R.string.delete)) { _,_ -> settings.clearSecrets(); captureForm=null; savedForm=null; show(2) }.show() }
-        recentTaskPreference()
-    }
-    private fun filtersPage() {
-        subpage(tr(R.string.filters_title))
-        label(tr(R.string.filters_intro),13f)
-        label(tr(R.string.filters_help),12f)
-        button(tr(R.string.exclude_choose_app)) {
-            val apps=Store(this).use { it.apps() }
-            if(apps.isEmpty()) toast(tr(R.string.no_apps))
-            else alert().setTitle(tr(R.string.choose_app_title)).setItems(apps.map { it.second }.toTypedArray()) { _,i ->
-                alert().setTitle(tr(R.string.exclude_app_title,apps[i].second)).setMessage(tr(R.string.exclude_app_help))
-                    .setNegativeButton(tr(R.string.cancel),null).setPositiveButton(tr(R.string.exclude)) { _,_ -> Store(this).use { it.addFilter("app",apps[i].first,apps[i].second) }; show(3) }.show()
-            }.show()
-        }
-        val rules=Store(this).use { it.filters() }
-        if(rules.isEmpty()) label(tr(R.string.no_filters),14f)
-        rules.forEach { rule ->
-            val c=card(); label(rule.app,17f,true,c)
-            label(when(rule.kind) { "app" -> tr(R.string.filter_kind_app); "body" -> tr(R.string.filter_kind_body); else -> tr(R.string.filter_kind_channel) },14f,true,c)
-            if(rule.kind!="app") label(rule.value.ifBlank { tr(R.string.body_empty) },13f,parent=c)
-            button(tr(R.string.filter_remove),c) { Store(this).use { it.removeFilter(rule.id) }; toast(tr(R.string.filter_removed)); show(3) }
-        }
+        return EditText(this).also { it.contentDescription=title; it.isSaveEnabled=false; it.setText(value); it.textSize=14f; it.inputType=if(secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else if(multiline) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE else InputType.TYPE_CLASS_TEXT; it.setSingleLine(!multiline); if(secret) it.maskSecret(); UiStyle.field(it); parent.addView(it,LinearLayout.LayoutParams(-1,-2)) }
     }
     private fun backgroundPage() {
-        subpage(tr(R.string.background_title))
+        subpage(tr(R.string.prefs_background))
         label(tr(R.string.background_intro),13f)
         val state=BackgroundGuide.read(this)
         val autostart=card(); label(tr(R.string.autostart_title),17f,true,autostart)
@@ -860,9 +693,7 @@ class MainActivity : Activity() {
         label(tr(R.string.task_lock_help,tr(R.string.app_name)),14f,parent=taskLock)
         if(settings.hideRecents) label(tr(R.string.task_lock_hidden_help),13f,true,taskLock)
 
-        val component=ComponentName(this,InboxListener::class.java)
-        val authorized=if(Build.VERSION.SDK_INT>=27) getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
-            else AndroidSettings.Secure.getString(contentResolver,"enabled_notification_listeners").orEmpty().split(":").contains(component.flattenToString())
+        val authorized=notificationAccess()
         val permissions=card(); label(tr(R.string.background_permissions_title),17f,true,permissions)
         statusLine(R.string.status_access,tr(if(authorized) R.string.access_granted else R.string.access_missing),authorized,permissions)
         statusLine(R.string.status_connection,tr(if(InboxListener.connected) R.string.connection_active else R.string.connection_missing),InboxListener.connected,permissions)
@@ -874,6 +705,7 @@ class MainActivity : Activity() {
         button(tr(R.string.notification_access_settings),permissions) { openSystem(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         if(Build.VERSION.SDK_INT>=31) button(tr(R.string.alarm_settings),permissions) { openSystem(Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:$packageName"))) }
         button(tr(R.string.refresh_status),permissions) { show(4) }
+        recentTaskPreference()
     }
     private fun recentTaskPreference() {
         val am=getSystemService(ActivityManager::class.java)
@@ -887,20 +719,20 @@ class MainActivity : Activity() {
             else apply(false)
         }
     }
-    private fun targetName(target: DeliveryTarget) = tr(if(target==DeliveryTarget.LOCAL) R.string.delivery_local else R.string.delivery_feishu)
-    private fun refreshLocalStatus() {
+    internal fun targetName(target: DeliveryTarget) = tr(if(target==DeliveryTarget.LOCAL) R.string.delivery_local else R.string.delivery_feishu)
+    internal fun refreshLocalStatus() {
         val state=LocalNotifier.status(this)
         localStatusView?.apply {
             if(page==0) visibility=if(state==LocalNoticeStatus.READY) View.GONE else View.VISIBLE
             text=tr(when(state) {
                 LocalNoticeStatus.READY -> R.string.local_status_ready
-                LocalNoticeStatus.PERMISSION_MISSING -> if(page==5) R.string.local_status_permission else R.string.design_local_permission
-                LocalNoticeStatus.APP_BLOCKED -> if(page==5) R.string.local_status_app else R.string.design_local_app
-                LocalNoticeStatus.CHANNEL_BLOCKED -> if(page==5) R.string.local_status_channel else R.string.design_local_channel
+                LocalNoticeStatus.PERMISSION_MISSING -> if(page==5 || page==DELIVERY_PAGE) R.string.local_status_permission else R.string.design_local_permission
+                LocalNoticeStatus.APP_BLOCKED -> if(page==5 || page==DELIVERY_PAGE) R.string.local_status_app else R.string.design_local_app
+                LocalNoticeStatus.CHANNEL_BLOCKED -> if(page==5 || page==DELIVERY_PAGE) R.string.local_status_channel else R.string.design_local_channel
             })
             setTextColor(availabilityColor(state==LocalNoticeStatus.READY))
             UiStyle.text(this,if(state==LocalNoticeStatus.READY) 400 else 500)
-            if(page!=5 && state!=LocalNoticeStatus.READY) {
+            if(page!=5 && page!=DELIVERY_PAGE && state!=LocalNoticeStatus.READY) {
                 minimumHeight=dp(48); gravity=Gravity.CENTER_VERTICAL
                 setCompoundDrawables(null,null,UiSymbols.drawable(this@MainActivity,"arrow",palette.error,20),null)
                 setOnClickListener { show(5) }
@@ -909,27 +741,12 @@ class MainActivity : Activity() {
         }
     }
     private fun localNotificationPage() {
-        subpage(tr(R.string.local_settings_title))
-        localStatusView=label("",14f)
-        refreshLocalStatus()
-        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
-            button(tr(R.string.local_permission_button),primary=true) { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),701) }
-        button(tr(R.string.local_app_settings)) { openSystem(LocalNotifier.appSettings(this)) }
-        button(tr(R.string.local_channel_settings)) { openSystem(LocalNotifier.channelSettings(this)) }
-        button(tr(R.string.local_test_button)) {
-            try { LocalNotifier.sendTest(this); toast(tr(R.string.local_test_sent)) }
-            catch(e: AppFailure) { toast(LocaleHelper.renderError(this,e.code.encoded(e.number))) }
-            catch(_: Exception) { toast(tr(R.string.error_local_send_failed)) }
-        }
-        val dnd=card(); label(tr(R.string.local_dnd_title),17f,true,dnd)
-        label(tr(R.string.local_dnd_help,tr(R.string.app_name)),14f,parent=dnd)
-        button(tr(R.string.local_dnd_settings),dnd) {
-            if(!LocalNotifier.openDndSettings { startActivity(it) }) toast(tr(R.string.local_dnd_missing))
-        }
+        subpage(tr(R.string.prefs_dnd))
+        localControls(content,standalone=true)
     }
     override fun onRequestPermissionsResult(requestCode: Int,permissions: Array<out String>,grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
-        if(requestCode==701) { if(page==5) show(5) else refreshLocalStatus() }
+        if(requestCode==701) { if(page==5 || page==DELIVERY_PAGE) show(page) else refreshLocalStatus() }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handleNotificationIntent(intent) }
     private fun handleNotificationIntent(incoming: Intent?) {
@@ -957,7 +774,7 @@ class MainActivity : Activity() {
         durationSheet?.dismiss(); durationSheet=null
         dialogs.toList().forEach { it.dismiss() }; dialogs.clear(); noticeDialog=null
     }
-    private fun alert(): AlertDialog.Builder = object: MintDialogBuilder(this) {
+    internal fun alert(): AlertDialog.Builder = object: MintDialogBuilder(this) {
         override fun create(): AlertDialog = super.create().also { dialog ->
             dialogs.add(dialog); dialog.setOnDismissListener { dialogs.remove(dialog) }
         }
@@ -989,19 +806,19 @@ class MainActivity : Activity() {
             decor.systemUiVisibility=(decor.systemUiVisibility and flags.inv()) or if(appliedNight) 0 else flags
         }
     }
-    private fun refreshLanguage(language: UiLanguage,configuration: Configuration=baseContext.resources.configuration,force: Boolean=false) {
+    internal fun refreshLanguage(language: UiLanguage,configuration: Configuration=baseContext.resources.configuration,force: Boolean=false) {
         val oldNight=appliedNight
         updateResources(language,configuration)
         applyWindowColors()
         if(appliedLanguage==language && oldNight==appliedNight && !force) return
         appliedLanguage=language
         rememberScroll()
-        if(page==2) savedForm=captureForm?.invoke() ?: savedForm
+        captureForm?.invoke()
         captureForm=null; clearPickers(); dismissPageDialogs(); uiGeneration++
         pageTransition.clear(); pageScroll=null
         createChrome(); show(page)
     }
-    private fun openSystem(intent: Intent) {
+    internal fun openSystem(intent: Intent) {
         try { startActivity(intent) }
         catch(_: ActivityNotFoundException) { openAppDetails() }
         catch(_: SecurityException) { openAppDetails() }
@@ -1012,6 +829,6 @@ class MainActivity : Activity() {
         catch(_: SecurityException) { toast(tr(R.string.system_shortcut_blocked)) }
     }
     @Suppress("DEPRECATION")
-    override fun onBackPressed() { if(page>=3) show(2) else super.onBackPressed() }
-    private fun toast(message: String)=Toast.makeText(this,message,Toast.LENGTH_LONG).show()
+    override fun onBackPressed() { if(page>=3) closePage() else super.onBackPressed() }
+    internal fun toast(message: String)=Toast.makeText(this,message,Toast.LENGTH_LONG).show()
 }

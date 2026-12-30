@@ -160,6 +160,16 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     private val batchColumns="b.id,b.state,b.created,b.message,b.error,b.ids,b.target,b.roundId,COALESCE(r.startAt,0),COALESCE(r.endAt,0),COALESCE(r.mode,'SINGLE'),b.instantKey"
     private val batchJoin="batches b LEFT JOIN focus_rounds r ON r.id=b.roundId"
     private fun batch(c: Cursor)=Batch(c.getLong(0),c.getString(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),DeliveryTarget.fromStored(c.getString(6)),c.getLong(7),c.getLong(8),c.getLong(9),FocusMode.fromStored(c.getString(10)),c.getString(11))
+    data class FocusCheck(val at: Long, val count: Int, val batch: Batch?)
+    /** An empty round is still a check, never a network job. Instant codes use a separate route. */
+    fun lastFocusCheck(): FocusCheck? = synchronized(lock) {
+        val emptyAt=readableDatabase.rawQuery("SELECT value FROM meta WHERE name='lastEmptyCheck'",null)
+            .use { if(it.moveToFirst()) it.getLong(0) else 0L }
+        val latest=readableDatabase.rawQuery(
+            "SELECT $batchColumns,(SELECT COUNT(*) FROM notices WHERE batch=b.id) FROM $batchJoin WHERE b.instantKey='' ORDER BY b.id DESC LIMIT 1",null
+        ).use { if(it.moveToFirst()) FocusCheck(it.getLong(2),it.getInt(12),batch(it)) else null }
+        if(emptyAt>(latest?.at ?: 0L)) FocusCheck(emptyAt,0,null) else latest
+    }
     fun batches(): List<Batch> = readBatches("SELECT $batchColumns FROM $batchJoin ORDER BY b.id DESC LIMIT 80")
     fun hasPendingSummary(roundId: Long): Boolean = readableDatabase.rawQuery(
         """SELECT 1 FROM batches WHERE roundId=? AND state IN
@@ -208,6 +218,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     fun apps(): List<Pair<String,String>> = readableDatabase.rawQuery("SELECT pkg,MAX(app) FROM notices GROUP BY pkg ORDER BY MAX(app)",null).use { c -> buildList { while(c.moveToNext()) add(c.getString(0) to c.getString(1)) } }
     fun prune() = synchronized(lock) {
         val cutoff=System.currentTimeMillis()-30L*24*60*60*1000
+        writableDatabase.execSQL("DELETE FROM meta WHERE name='lastEmptyCheck' AND CAST(value AS INTEGER)<?",arrayOf(cutoff))
         writableDatabase.execSQL("DELETE FROM notices WHERE batch IN (SELECT id FROM batches WHERE state IN ('DONE','EMPTY') AND created<?)",arrayOf(cutoff))
         writableDatabase.execSQL("DELETE FROM batches WHERE state IN ('DONE','EMPTY') AND created<?",arrayOf(cutoff))
         writableDatabase.execSQL("DELETE FROM code_notifications WHERE batchId NOT IN (SELECT id FROM batches)")
@@ -217,7 +228,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         val busy=readableDatabase.rawQuery("SELECT 1 FROM batches WHERE state IN ('ANALYZING','RETRY_ANALYZING','SENDING') LIMIT 1",null).use { it.moveToFirst() }
         if(busy) return@synchronized false
         writableDatabase.beginTransaction()
-        try { writableDatabase.execSQL("DELETE FROM code_notifications"); writableDatabase.execSQL("DELETE FROM notices"); writableDatabase.execSQL("DELETE FROM latest"); writableDatabase.execSQL("DELETE FROM batches"); writableDatabase.execSQL("DELETE FROM focus_rounds WHERE id<>(SELECT roundId FROM timer WHERE id=1)"); writableDatabase.setTransactionSuccessful() } finally { writableDatabase.endTransaction() }; true
+        try { writableDatabase.execSQL("DELETE FROM meta WHERE name='lastEmptyCheck'"); writableDatabase.execSQL("DELETE FROM code_notifications"); writableDatabase.execSQL("DELETE FROM notices"); writableDatabase.execSQL("DELETE FROM latest"); writableDatabase.execSQL("DELETE FROM batches"); writableDatabase.execSQL("DELETE FROM focus_rounds WHERE id<>(SELECT roundId FROM timer WHERE id=1)"); writableDatabase.setTransactionSuccessful() } finally { writableDatabase.endTransaction() }; true
     }
     data class Timer(val state: String,val end: Long,val remaining: Long,val token: Long,val start: Long=0,val mode: FocusMode=FocusMode.SINGLE,val interval: Long=1500000,val roundId: Long=0,
         val completedRounds: Long=0,val noteIndex: Int=-1)
@@ -287,7 +298,9 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.execSQL("UPDATE focus_rounds SET endAt=?,closed=1 WHERE id=?",arrayOf(end,t.roundId))
         // Excluded, never analyzed records need no historical cache after their collection window closes.
         writableDatabase.execSQL("DELETE FROM notices WHERE roundId=? AND batch IS NULL",arrayOf(t.roundId))
-        writableDatabase.execSQL("DELETE FROM focus_rounds WHERE id=? AND NOT EXISTS (SELECT 1 FROM batches WHERE roundId=focus_rounds.id)",arrayOf(t.roundId))
+        val removed=writableDatabase.delete("focus_rounds","id=? AND NOT EXISTS (SELECT 1 FROM batches WHERE roundId=focus_rounds.id)",
+            arrayOf(t.roundId.toString()))
+        if(removed>0) writableDatabase.execSQL("INSERT OR REPLACE INTO meta(name,value) VALUES('lastEmptyCheck',?)",arrayOf(end.toString()))
         writableDatabase.execSQL("DELETE FROM latest")
     }
     private fun advanceLocked(now: Long): Boolean {

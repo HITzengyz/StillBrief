@@ -1,7 +1,18 @@
 package com.focusinbox.app
 
-/** In-memory only. Never put unsaved API keys in an instance-state Bundle or preferences. */
-class SettingsDraft(val selected: Provider,val providers: Map<Provider,AiConfig>,val webhook: String,
-    val signingKey: String,val prompt: String,val enabled: Boolean,val consent: Boolean,val expanded: Boolean,val destination: DeliveryTarget=DeliveryTarget.FEISHU,val remoteLoaded: Boolean=true,val forwardCodes: Boolean=false)
-class RetainedScreen(val page: Int,val draft: SettingsDraft?,val scrollPositions: Map<Int,Int> = emptyMap(),
+/** Never put unfinished credentials in a Bundle. Keep each editor independent of other pages. */
+internal class SettingsDraft {
+    var ai: AiEditor? = null
+    var delivery: DeliveryEditor? = null
+    var filter: FilterEditor? = null
+    var enableOnSave = false
+    var returnTo = 2
+}
+
+internal class AiEditor(val provider: Provider, val values: Map<Provider,AiConfig>, val expanded: Boolean,
+    val test: TestStamp? = null, val unreadable: Set<Provider> = emptySet())
+internal class DeliveryEditor(val target: DeliveryTarget, val hook: String, val signing: String,
+    val loaded: Boolean, val test: TestStamp? = null, val unreadable: Boolean = false)
+internal class FilterEditor(val text: String, val groups: FilterLevel, val mail: FilterLevel)
+internal class RetainedScreen(val page: Int, val draft: SettingsDraft, val scrollPositions: Map<Int,Int> = emptyMap(),
     val dimSession: DimFocusDialog.Session? = null)

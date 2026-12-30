@@ -47,13 +47,13 @@ class ApiKeyFieldTest {
     }
     private fun content(): ViewGroup { val host=activity.findViewById<FrameLayout>(R.id.page_host); return host.getChildAt(host.childCount-1) as ViewGroup }
     private fun key()=views(content()).filterIsInstance<ApiKeyField>().single()
-    private fun pickers()=listOf(R.string.language_title,R.string.provider_label,R.string.delivery_label).map { label ->
-        views(content()).filterIsInstance<Spinner>().first { it.contentDescription==activity.getString(label) }
-    }
+    private fun provider()=activity.findViewById<Spinner>(R.id.provider_select)
     private fun action(id: Int)=key().findViewById<ImageButton>(id)
     private fun navigate(index: Int) {
+        if(index==0) activity.backFromSection()
         onMain { (activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(index) as Button).performClick() }
         await { onMain { val host=activity.findViewById<FrameLayout>(R.id.page_host); host.childCount==1 && host.getChildAt(0).alpha==1f } }
+        if(index==2) activity.openSection(R.id.settings_ai)
     }
     @Test fun revealCopyAndClearOperateOnlyOnCurrentDraft() {
         val before=instrumentation.targetContext.getSharedPreferences("settings",0).all.toMap()
@@ -84,20 +84,20 @@ class ApiKeyFieldTest {
         val before=instrumentation.targetContext.getSharedPreferences("settings",0).all.toMap()
         var first=0; var next=0
         onMain {
-            first=pickers()[1].selectedItemPosition; next=(first+1)%Provider.entries.size
+            first=provider().selectedItemPosition; next=(first+1)%Provider.entries.size
             key().editText.setText("provider-A-draft"); action(R.id.api_key_reveal).performClick()
-            pickers()[1].setSelection(next,false)
+            provider().setSelection(next,false)
         }
         await { onMain { key().editText.text.toString()!="provider-A-draft" } }
         onMain {
             assertTrue(key().editText.transformationMethod is PasswordTransformationMethod)
             key().editText.setText("provider-B-draft"); action(R.id.api_key_reveal).performClick()
-            pickers()[1].setSelection(first,false)
+            provider().setSelection(first,false)
         }
         await { onMain { key().editText.text.toString()=="provider-A-draft" } }
         onMain {
             assertTrue(key().editText.transformationMethod is PasswordTransformationMethod)
-            action(R.id.api_key_clear).performClick(); pickers()[1].setSelection(next,false)
+            action(R.id.api_key_clear).performClick(); provider().setSelection(next,false)
         }
         await { onMain { key().editText.text.toString()=="provider-B-draft" } }
         onMain { action(R.id.api_key_reveal).performClick() }
@@ -105,7 +105,7 @@ class ApiKeyFieldTest {
         onMain {
             assertEquals("provider-B-draft",key().editText.text.toString())
             assertTrue(key().editText.transformationMethod is PasswordTransformationMethod)
-            pickers()[1].setSelection(first,false)
+            provider().setSelection(first,false)
         }
         await { onMain { key().editText.length()==0 } }
         assertEquals(before,instrumentation.targetContext.getSharedPreferences("settings",0).all)
@@ -118,7 +118,7 @@ class ApiKeyFieldTest {
             instrumentation.callActivityOnResume(activity)
             action(R.id.api_key_reveal).performClick()
             val next=if(Settings(activity).language==UiLanguage.CHINESE) UiLanguage.ENGLISH else UiLanguage.CHINESE
-            pickers()[0].setSelection(UiLanguage.entries.indexOf(next),false)
+            LocaleHelper.change(activity,next)
         }
         await { onMain { key().editText.transformationMethod is PasswordTransformationMethod } }
         onMain { assertEquals("locale-background-draft",key().editText.text.toString()) }

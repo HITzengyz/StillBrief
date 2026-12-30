@@ -52,6 +52,7 @@ class DimFocusDialog(base: Context, val session: Session) :
         }
     }
     private val progress = caption(R.id.round_progress, 14)
+    private val showNotes = Settings(base).dimNotes
     private val note = caption(R.id.round_note, 16)
     private val clock = CountdownTextView(context)
     private val controls = LinearLayout(context)
@@ -259,8 +260,8 @@ class DimFocusDialog(base: Context, val session: Session) :
                 progress.text = timer.roundProgress(context.resources)
                 progress.tag = timer.completedRounds
             }
-            note.visibility = View.VISIBLE
-            RoundNotes.bind(note, timer)
+            note.visibility = if(showNotes) View.VISIBLE else View.GONE
+            if(showNotes) RoundNotes.bind(note, timer)
             WidgetState.time(timer.end - System.currentTimeMillis())
         } else {
             // A single timer can finish before WorkManager sends its summary. Only hold for this round.

@@ -9,8 +9,6 @@
     <string name="design_summaries">摘要</string>
     <string name="design_notifications">原始通知</string>
     <string name="design_no_notifications">还没有收到通知</string>
-    <string name="design_ai_group">AI 摘要</string>
-    <string name="design_reminders_group">提醒与送达</string>
     <string name="design_general_group">通用</string>
     <string name="design_focusing">专注中</string>
     <string name="design_paused">已暂停</string>
@@ -20,8 +18,7 @@
     <string name="design_round_notices">待处理</string>
     <string name="design_next_check_label">下次检查</string>
     <string name="design_notice_count">%1$d 条</string>
-    <string name="design_last_round">上一轮摘要</string>
-    <string name="design_filters">通知过滤</string>
+    <string name="design_filters">消息筛选</string>
     <string name="design_details">查看原始通知 · %1$d 条</string>
     <string name="design_filter_notice">不再收集</string>
     <string name="design_local_permission">通知权限未开启</string>

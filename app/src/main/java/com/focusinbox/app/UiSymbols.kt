@@ -59,6 +59,40 @@ object UiSymbols {
                         lines(4f, 6f, 20f, 6f); lines(4f, 12f, 20f, 12f); lines(4f, 18f, 20f, 18f)
                         lines(9f, 3.5f, 9f, 8.5f); lines(15f, 9.5f, 15f, 14.5f); lines(9f, 15.5f, 9f, 20.5f)
                     }
+                    "spark" -> {
+                        drawPath(Path().apply {
+                            moveTo(10f, 3.5f); quadTo(11f, 11f, 18f, 13f); quadTo(11f, 14f, 10f, 21.5f)
+                            quadTo(9f, 14f, 2.5f, 13f); quadTo(9f, 11f, 10f, 3.5f); close()
+                        },paint)
+                        lines(18.5f, 2.5f, 18.5f, 8f); lines(16f, 5.2f, 21f, 5.2f)
+                    }
+                    "filter" -> lines(3f, 5f, 21f, 5f, 14f, 13f, 14f, 19f, 10f, 21f, 10f, 13f, 3f, 5f)
+                    "shield" -> {
+                        drawPath(Path().apply {
+                            moveTo(12f, 2.5f); lineTo(20f, 6f); lineTo(20f, 11f)
+                            quadTo(20f, 18f, 12f, 21.5f); quadTo(4f, 18f, 4f, 11f); lineTo(4f, 6f); close()
+                        },paint)
+                        lines(8.5f, 11.5f, 11f, 14f, 15.5f, 9.5f)
+                    }
+                    "lock" -> {
+                        drawRoundRect(5f, 10f, 19f, 21f, 2.5f, 2.5f, paint)
+                        drawArc(8f, 2.5f, 16f, 11.5f, 180f, 180f, false, paint)
+                        lines(8f, 7f, 8f, 10f); lines(16f, 7f, 16f, 10f); lines(12f, 14.5f, 12f, 16.5f)
+                    }
+                    "phone" -> { drawRoundRect(5.5f, 2.5f, 18.5f, 21.5f, 3f, 3f, paint); lines(10.5f, 18f, 13.5f, 18f) }
+                    "send" -> { lines(3f, 10f, 21f, 3f, 14f, 21f, 10f, 14f, 3f, 10f); lines(10f, 14f, 20f, 4f) }
+                    "info" -> { drawCircle(12f,12f,9f,paint); lines(12f,11.5f,12f,16.5f); drawPoint(12f,7.5f,paint) }
+                    "contrast" -> {
+                        drawCircle(12f,12f,9f,paint)
+                        paint.style=Paint.Style.FILL; drawArc(3f,3f,21f,21f,-90f,180f,true,paint); paint.style=Paint.Style.STROKE
+                    }
+                    "globe" -> {
+                        drawCircle(12f,12f,9f,paint); drawOval(8f,3f,16f,21f,paint)
+                        lines(3f,12f,21f,12f)
+                    }
+                    "dnd" -> { drawCircle(12f,12f,9f,paint); lines(8f,12f,16f,12f) }
+                    "pulse" -> lines(2f,12f,7f,12f,10f,4f,14f,20f,17f,12f,22f,12f)
+                    "plus" -> { lines(12f,5f,12f,19f); lines(5f,12f,19f,12f) }
                     "back" -> { lines(14f, 5f, 7f, 12f, 14f, 19f); lines(7f, 12f, 21f, 12f) }
                     "down" -> lines(6f, 9f, 12f, 15f, 18f, 9f)
                     "moon" -> drawPath(Path().apply {

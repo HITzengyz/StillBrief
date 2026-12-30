@@ -1,0 +1,6 @@
+<!-- deepseek by LobeHub, MIT license in THIRD_PARTY_NOTICES. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="192" android:viewportHeight="192">
+    <path android:fillColor="#205BE5" android:fillType="evenOdd" android:pathData="M190,36q-8,8-16,8-10-1-17,7-2-9-13-14-6-2-8-10-2-7-5-1c-7,15-2,32,12,42q2,1-2,9-1,2-4,0c-12-6-26-24-39-32q-8-8,4-16,2-3-6-3-9,1-24,7C22,22-7,58,1,103c7,39,44,64,79,62q25-1,40-15,14,6,28,2,9-4,1-8l-15-7c15-17,26-35,27-61q0-4,3-4c28-2,31-38,26-36zM93,144c-17-13-25-17-29-17q-5,0,2,12c4,11-13,5-17,3C26,129,13,105,13,80q0-7,16-5c31,4,48,26,61,45q13,20,27,29-15,2-24-5zM101,92a2.5,2.5,0,1,0,5,0,2.5,2.5,0,1,0-5,0zM126,105q-16,6-16-11,1-8-8-8-4-2-1-5,8-4,17,7t10,14q0,2-2,3z"/>
+</vector>

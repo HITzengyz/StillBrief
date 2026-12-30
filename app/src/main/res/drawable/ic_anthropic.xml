@@ -1,0 +1,6 @@
+<!-- anthropic by LobeHub, MIT license in THIRD_PARTY_NOTICES. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="192" android:viewportHeight="192">
+    <path android:fillColor="#205BE5" android:fillType="evenOdd" android:pathData="M111,28h28L192,160h-29l-52-132zm-58,0h30L135,160h-29l-11-28H40l-11,28H0L53,28zm33,80L68,61,50,108H86z"/>
+</vector>

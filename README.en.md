@@ -28,7 +28,7 @@ Say you lock in for a 35-minute session. During that time, you get a dozen casua
   <img src="docs/images/runtime/noise-only.png" width="240" alt="Noise-only round: no reminder sent">
 </p>
 
-Left to right: the original messages, the meeting summary, and a separate noise-only round marked “No reminder needed (not sent)”.
+The first screen shows the messages as they arrived. The second shows the one meeting request worth keeping. In the third, StillBrief reviewed 24 notifications and stayed quiet.
 
 ### Keep the phone out of reach
 
@@ -41,10 +41,10 @@ Pair StillBrief with Android's Do Not Disturb so only its summaries can break th
 <p>
   <img src="docs/images/runtime/local-summary.png" width="240" alt="Actual Android summary banner">
   <img src="docs/images/runtime/reminder-options.png" width="240" alt="On-device notification and Feishu bot options">
-  <img src="docs/images/runtime/local-reminder-settings.png" width="240" alt="Local notification and DND settings">
+  <img src="docs/images/runtime/local-reminder-settings.png" width="240" alt="On-device reminder settings and test notification">
 </p>
 
-The actual Android reminder banner, destination picker, and DND setup page. Choose where summaries should appear here.
+Here’s a summary on Android, followed by the Feishu and on-device delivery settings.
 
 A mockup of the same summary arriving in desktop Feishu:
 
@@ -74,43 +74,34 @@ Plug in your own OpenAI, Anthropic, or DeepSeek API key. Requests go straight to
 
 ## Quick start
 
-Because Android is aggressive about killing background apps, taking two minutes to set up permissions properly will save you headaches later.
+Grab the APK from [Releases](https://github.com/HITzengyz/StillBrief/releases/latest) and install it on Android 8.0 or later. The Focus screen walks you through three steps on first launch. Tap × to skip and pick up later in **Settings**.
 
-### 1. Install and lock in background permissions
+To switch to English, look for **语言 / Language** under **通用** near the bottom of Settings. The screenshots here show the Chinese interface.
 
-Grab the latest **StillBrief APK** from [Releases](https://github.com/HITzengyz/StillBrief/releases/latest) (requires Android 8.0+).
+### 1. Let StillBrief read notifications
 
-Head to **Settings → Background operation**:
+Tap **Allow notification access** and turn on StillBrief in the Android list. Leave your chat, text and email notifications enabled so they still reach the notification shade.
 
-1. Grant **Notification access**, then check the home screen to make sure the listener shows as connected.
-2. Follow the on-screen prompts to enable **Auto-start** and set battery usage to **Unrestricted** so the OS doesn't put StillBrief to sleep.
-3. Grant **Exact alarms** permission so your focus timer can trigger analysis in the background when time's up.
+If you often lock your phone while working, check **Settings → Background access**. Follow the prompts for auto-start, battery use and exact alarms.
 
-*(Tip: You can switch the UI to **English** right at the top of Settings under **语言 / Language**. The screenshots below show the Chinese interface.)*
+### 2. Connect your AI provider
 
-### 2. Hook up your AI provider
+Tap **Set up AI summaries**, pick a provider and paste in your API key. The default model and endpoint are a good starting point. Tap **Test connection** to try the key, then **Save and enable**.
 
-In **Settings**:
+Skipped setup? Save the key in **Settings → AI service**, then switch on **AI analysis** in Settings. StillBrief remembers each provider’s key, model and endpoint separately.
 
-1. Pick your **AI provider** and paste in your **API Key** (start with the default model and endpoint).
-2. Set the reminder destination to **On-device notification**.
-3. Toggle on **AI analysis and reminders** and hit **Save settings**.
-4. Open **Local notifications and Do Not Disturb**, grant notification permissions, and tap **Send test notification** to make sure alerts come through.
+<p>
+  <img src="docs/images/settings.png" width="270" alt="Settings overview and status check">
+  <img src="docs/images/ai-settings.png" width="270" alt="AI provider, key, model and connection test">
+</p>
 
-<p><img src="docs/images/ai-settings.png" width="300" alt="AI provider, API key and on-device reminder settings"></p>
+### 3. Try a reminder
 
-### 3. Let only StillBrief bypass Do Not Disturb
+Tap **Try a reminder** or go to **Settings → Reminder destination**. Start with **On-device notification**. Grant permission, then tap **Send a test notification**. Prefer your desktop? [Set up Feishu](#getting-summaries-on-your-desktop).
 
-Here is the trick that makes the whole setup work: **leave notifications turned ON for your messaging apps** (so StillBrief can read them in the tray), and **use system Do Not Disturb to silence everything except StillBrief.**
+Go to **Settings → Do Not Disturb** and open your phone’s Do Not Disturb settings. Allow just StillBrief through. You can also remove call and text exceptions if you’d like to check those during breaks. Leave Do Not Disturb on and send another test from StillBrief.
 
-From **Local notifications and Do Not Disturb**, jump into your system DND settings:
-
-- Turn **Do Not Disturb** on.
-- Under **Allowed interruptions → Apps**, add **StillBrief** and remove everything else.
-- Turn off call and SMS exceptions too if you want StillBrief to screen those as well.
-- With DND active, hop back to StillBrief and tap **Send test notification** to verify it breaks through.
-
-<p><img src="docs/images/local-reminders.png" width="300" alt="Notification permission, test reminder and Do Not Disturb shortcuts"></p>
+<p><img src="docs/images/local-reminders.png" width="270" alt="Send a test notification and open system Do Not Disturb settings"></p>
 
 ### 4. Set a timer and put your phone down
 
@@ -132,11 +123,21 @@ Under the timer, you’ll see a [little note](docs/round-notes.md). Four rounds 
   <img src="docs/images/duration.png" width="280" alt="Circular duration selector and minute presets">
 </p>
 
+### Why didn’t I get a summary?
+
+Check the Focus tab first. It shows how many notifications StillBrief reviewed and whether anything needed your attention. An empty round gets its own message. For the originals, open **Notifications** and look under the date.
+
+In **Settings → Check status**, tap **Check again** to refresh the device checks. To try the whole route, tap **Run a full test**. Once you confirm, StillBrief sends a fictional meeting request to your chosen AI service and delivers the result to your phone or Feishu group. Your current round stays untouched. Your provider may charge for the test.
+
+<p><img src="docs/images/diagnostics.png" width="270" alt="Sample connection failure and a shortcut to the AI service settings"></p>
+
 ### Do summaries arrive late when your phone locks?
 
 With your phone on your desk, tap **Start dimmed**. If the timer is already running, tap **Dim screen** to keep going. StillBrief stays in the foreground at low brightness, which can help if your phone pauses network access when it sleeps.
 
 The timer, round count and note move together once a minute to reduce screen wear. Tap the screen and choose **Go black** to hide everything. Tap again to check the time. **Exit dim view** restores your usual brightness and leaves the timer running.
+
+In **Settings → Dim focus**, you can start with a black screen or turn off the short notes between rounds.
 
 Your phone stays unlocked and uses more power than it would with the screen off. Locking your phone or switching apps exits this view. **Auto-repeat** keeps it across rounds. **Single** lets the screen sleep once the summary finishes, allowing up to three extra minutes.
 
@@ -174,16 +175,19 @@ Analyze is disabled when there is nothing pending or an analysis is already runn
 **Light, dark, or automatic**
 Choose **Light**, **Dark**, or **System default** under **Settings → Appearance**. The default follows your phone, including its scheduled dark theme. All home-screen widgets use this setting too. Switching appearance keeps your timer and unsaved settings intact.
 
-**Muting noisy apps and status updates**
+### Which messages should make the cut?
 
-You don't need an LLM burning tokens on repetitive Wi-Fi status alerts or music player controls. Open **Notifications**, switch to the notification list, and tap **⋮** beside a message to block that exact text, that specific notification channel, or the entire app. You can manage or undo these anytime under **Settings → Notification filters**.
+In **Settings → Message filters**, choose **More** or **Less** for group chats and for email and texts. Waiting for the date of your next lab meeting? Add that as a preference and tap **Save preferences**. Identified direct messages and missed calls are kept.
 
-**Getting summaries on your desktop**
+For repetitive Wi-Fi alerts, tap **⋮** next to the original notification. Exclude matching text, a channel or an entire app. Exclusions take effect immediately, before collection. Tap **Collect again** in **Message filters** to undo one.
 
-If you want your phone completely out of sight, switch the reminder method to **Feishu bot** and paste in a group bot **Webhook** (**Feishu group settings → Group bots → Add custom bot**; if you use signature verification, drop the secret into StillBrief's **Advanced settings**). Now your summaries show up right on your computer screen.
+<p><img src="docs/images/message-filters.png" width="270" alt="Always keep, AI filtering preferences and immediate exclusions"></p>
 
-**Verification codes without the wait**
-Choose **Feishu bot** as the reminder destination, enable **Forward verification codes immediately**, fill in the Webhook and save. Explicitly marked verification codes go straight to Feishu without waiting for the focus timer or calling AI, even outside a focus session. Switching to on-device notifications disables this route. Delivery records and failures appear on the Notifications tab.
+### Getting summaries on your desktop
+
+In a private Feishu group, open **Group settings → Group bots → Add custom bot** and copy the webhook. Pick **Feishu bot** in **Settings → Reminder destination** and paste the address. If you enabled signature verification, add the signing secret on the same screen. Tap **Send test message**, check your desktop and hit **Save**.
+
+**Need a code right away?** Once you save Feishu as your destination, **Forward codes instantly** appears in Settings. If enabled, clearly marked verification codes go straight to the group, even outside a focus session. Switching to on-device notifications pauses forwarding.
 
 **Pausing or checking in early**
 

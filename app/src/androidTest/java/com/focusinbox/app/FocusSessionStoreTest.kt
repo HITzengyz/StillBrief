@@ -389,4 +389,25 @@ class FocusSessionStoreTest {
             assertEquals(FocusMode.LOOP,db.timer().mode); assertEquals(active.roundId,db.timer().roundId)
         } finally { context.deleteSharedPreferences(prefs) }
     }
+
+    @Test fun emptyWindowReplacesStaleHomeSummaryWithoutEnqueuingOrCountingInstantCodes() {
+        val t=db.startFocus(1,FocusMode.LOOP,1000)
+        assertNull(db.lastFocusCheck())
+        assertTrue(db.insert(n(2000)))
+        assertTrue(db.advanceTimer(t.token,t.end))
+        val first=db.lastFocusCheck()!!
+        assertEquals(1,first.count)
+        assertEquals(t.end,first.at)
+        val id=first.batch!!.id
+        assertTrue(db.transition(id,"QUEUED","ANALYZING"))
+        assertTrue(db.transition(id,"ANALYZING","EMPTY"))
+        assertNotNull(db.queueCode(n(t.end+1000,"code 123456","sms"),"123456",UiLanguage.ENGLISH))
+        assertEquals(id,db.lastFocusCheck()!!.batch!!.id)
+        val second=db.timer()
+        assertTrue(db.advanceTimer(second.token,second.end))
+        assertEquals(Store.FocusCheck(second.end,0,null),db.lastFocusCheck())
+        assertEquals(listOf(id),db.batches().filter { it.instantKey.isEmpty() }.map { it.id })
+        assertTrue(db.clear())
+        assertNull(db.lastFocusCheck())
+    }
 }

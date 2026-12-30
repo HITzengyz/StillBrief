@@ -25,4 +25,33 @@
     <item name="dim_exit" type="id"/>
     <item name="advanced_fields" type="id"/>
     <item name="advanced_toggle" type="id"/>
+    <item name="settings_ai" type="id"/>
+    <item name="settings_delivery" type="id"/>
+    <item name="settings_filters" type="id"/>
+    <item name="settings_diagnostics" type="id"/>
+    <item name="settings_dim" type="id"/>
+    <item name="settings_dnd" type="id"/>
+    <item name="settings_background" type="id"/>
+    <item name="settings_data" type="id"/>
+    <item name="settings_about" type="id"/>
+    <item name="analysis_switch" type="id"/>
+    <item name="code_switch" type="id"/>
+    <item name="check_action" type="id"/>
+    <item name="remote_test" type="id"/>
+    <item name="analyze_test" type="id"/>
+    <item name="delivery_local_option" type="id"/>
+    <item name="delivery_feishu_option" type="id"/>
+    <item name="settings_save" type="id"/>
+    <item name="setup_action" type="id"/>
+    <item name="setup_skip" type="id"/>
+    <item name="provider_select" type="id"/>
+    <item name="key_status" type="id"/>
+    <item name="test_output" type="id"/>
+    <item name="settings_step" type="id"/>
+    <item name="language_picker" type="id"/>
+    <item name="group_pref" type="id"/>
+    <item name="mail_pref" type="id"/>
+    <item name="dim_black" type="id"/>
+    <item name="dim_notes" type="id"/>
+    <item name="check_overview" type="id"/>
 </resources>

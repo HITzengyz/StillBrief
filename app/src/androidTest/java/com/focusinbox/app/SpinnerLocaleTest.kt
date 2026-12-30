@@ -61,20 +61,15 @@ class SpinnerLocaleTest {
         yield(view); if(view is ViewGroup) for(index in 0 until view.childCount) yieldAll(views(view.getChildAt(index)))
     }
     private fun content(): ViewGroup { val host=activity.findViewById<FrameLayout>(R.id.page_host); return host.getChildAt(host.childCount-1) as ViewGroup }
-    private fun pickers()=listOf(R.string.language_title,R.string.provider_label,R.string.delivery_label).map { label ->
-        views(content()).filterIsInstance<Spinner>().first { it.contentDescription==activity.getString(label) }
-    }
-    private fun edits()=listOf(activity.findViewById<EditText>(R.id.api_key_input)) +
-        listOf(R.string.webhook_label,R.string.endpoint_label,R.string.model_label,R.string.signing_label,R.string.prompt_label).map { label ->
-            views(content()).filterIsInstance<EditText>().first { it.contentDescription==activity.getString(label) }
-        }
+    private fun languagePicker()=activity.findViewById<MintSpinner>(R.id.language_picker)
+    private fun edit(label: Int)=views(content()).filterIsInstance<EditText>().first { it.contentDescription==activity.getString(label) }
     private fun scroll()=views(content()).filterIsInstance<ScrollView>().first()
     private fun openSettings() {
         onMain { (activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(2) as Button).performClick() }
         await { onMain { val host=activity.findViewById<FrameLayout>(R.id.page_host); host.childCount==1 && host.getChildAt(0).alpha==1f } }
     }
     private fun chooseLanguage(language: UiLanguage) {
-        onMain { pickers()[0].setSelection(UiLanguage.entries.indexOf(language),false) }
+        onMain { languagePicker().setSelection(UiLanguage.entries.indexOf(language),false) }
         await { onMain { activity.resources.configuration.locales[0].language==language.tag && Settings(activity).language==language } }
     }
     private fun activeNode(id: String): AccessibilityNodeInfo?=instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByViewId(id)?.firstOrNull()
@@ -85,9 +80,9 @@ class SpinnerLocaleTest {
     }
     @Test fun allSettingsSpinnersUseAppColorsAndDoNotStyleMeasurementParents() {
         openSettings()
-        onMain {
+        fun verify(count: Int)=onMain {
             val palette=Palette(activity)
-            val all=views(content()).filterIsInstance<Spinner>().toList(); assertEquals(4,all.size); assertTrue(all.all { it is MintSpinner })
+            val all=views(content()).filterIsInstance<Spinner>().toList(); assertEquals(count,all.size); assertTrue(all.all { it is MintSpinner })
             all.forEach { spinner ->
                 assertEquals(Spinner::class.java.name,spinner.createAccessibilityNodeInfo().className.toString())
                 val adapter=spinner.adapter as SpinnerAdapter
@@ -112,40 +107,78 @@ class SpinnerLocaleTest {
                 assertSame(sentinel,temporary.background); assertFalse(temporary.clipToOutline)
             }
         }
+        verify(2)
+        activity.openSection(R.id.settings_ai)
+        verify(1)
+        onMain {
+            val spinner=activity.findViewById<MintSpinner>(R.id.provider_select)
+            val adapter=spinner.adapter as SpinnerAdapter
+            for(p in Provider.entries) {
+                val option=adapter.getDropDownView(p.ordinal,null,ListView(activity)) as TextView
+                assertEquals(p.title,option.text.toString())
+                assertNotNull(option.compoundDrawablesRelative[0])
+            }
+        }
+        activity.backFromSection(); activity.openSection(R.id.settings_filters)
+        verify(2)
     }
     @Test fun languageSwitchKeepsWindowDraftsPageAndScrollAndIgnoresStaleSelection() {
         openSettings(); chooseLanguage(UiLanguage.CHINESE)
-        onMain { pickers()[1].setSelection(1,false); pickers()[2].setSelection(1,false) }
-        instrumentation.waitForIdleSync()
         val before=instrumentation.targetContext.getSharedPreferences("settings",0).all.filterKeys { it!="language" }
-        val values=listOf("unsaved-locale-key","https://open.feishu.cn/open-apis/bot/v2/hook/draft","https://example.com/draft","draft-model","draft-sign","保留我的草稿")
-        var oldWindow: android.view.Window?=null
-        lateinit var stalePicker: Spinner
-        var staleListener: android.widget.AdapterView.OnItemSelectedListener?=null
+        val window=activity.window
+        fun fields(vararg labels: Int)=labels.map { edit(it) }
+        activity.openSection(R.id.settings_ai)
+        onMain { activity.findViewById<Spinner>(R.id.provider_select).setSelection(1,false) }
+        instrumentation.waitForIdleSync()
         onMain {
-            oldWindow=activity.window
-            edits().forEachIndexed { index,field -> field.setText(values[index]) }
+            activity.findViewById<EditText>(R.id.api_key_input).setText("unsaved-locale-key")
             val toggle=activity.findViewById<Button>(R.id.advanced_toggle)
             assertEquals(activity.getString(R.string.advanced_expand),toggle.contentDescription)
             toggle.performClick()
             assertEquals(activity.getString(R.string.advanced_collapse),toggle.contentDescription)
-            stalePicker=pickers()[0]; staleListener=stalePicker.onItemSelectedListener
+            edit(R.string.endpoint_label).setText("https://example.com/draft")
+            edit(R.string.model_label).setText("draft-model")
         }
-        instrumentation.waitForIdleSync()
-        onMain { scroll().scrollTo(0,280) }
-        chooseLanguage(UiLanguage.ENGLISH)
-        await { onMain { scroll().scrollY==280 } }
+        activity.backFromSection()
+        activity.openSection(R.id.settings_delivery)
         onMain {
-            assertFalse(activity.isDestroyed); assertSame(oldWindow,activity.window)
-            assertEquals("StillBrief",(activity.findViewById<ViewGroup>(R.id.page_header).getChildAt(0) as TextView).text.toString())
+            activity.findViewById<View>(R.id.delivery_feishu_option).performClick()
+            edit(R.string.prefs_remote_hook).setText("https://open.feishu.cn/open-apis/bot/v2/hook/draft")
+            edit(R.string.prefs_remote_sign).setText("draft-sign")
+        }
+        activity.backFromSection(); activity.openSection(R.id.settings_filters)
+        onMain { edit(R.string.prefs_filter_prompt).setText("保留我的草稿") }
+        activity.backFromSection()
+        val stalePicker=onMain { languagePicker() }
+        val staleListener=stalePicker.onItemSelectedListener
+        val y=onMain { scroll().scrollTo(0,120); scroll().scrollY }
+        chooseLanguage(UiLanguage.ENGLISH)
+        await { onMain { scroll().scrollY==y } }
+        onMain {
+            assertFalse(activity.isDestroyed); assertSame(window,activity.window)
+            assertEquals("Settings",(activity.findViewById<ViewGroup>(R.id.page_header).getChildAt(0) as TextView).text.toString())
             val nav=activity.findViewById<ViewGroup>(R.id.page_navigation)
             assertEquals("Settings",(nav.getChildAt(2) as Button).text.toString()); assertTrue(nav.getChildAt(2).isSelected)
-            assertEquals(values,edits().map { it.text.toString() })
-            assertEquals(1,pickers()[1].selectedItemPosition); assertEquals(1,pickers()[2].selectedItemPosition)
             assertNull(stalePicker.onItemSelectedListener)
             staleListener?.onItemSelected(stalePicker,null,0,0)
             assertEquals(UiLanguage.ENGLISH,Settings(activity).language)
         }
+        activity.openSection(R.id.settings_ai)
+        onMain {
+            assertEquals(1,activity.findViewById<Spinner>(R.id.provider_select).selectedItemPosition)
+            assertEquals("unsaved-locale-key",activity.findViewById<EditText>(R.id.api_key_input).text.toString())
+            assertEquals(View.VISIBLE,activity.findViewById<View>(R.id.advanced_fields).visibility)
+            assertEquals(listOf("https://example.com/draft","draft-model"),
+                fields(R.string.endpoint_label,R.string.model_label).map { it.text.toString() })
+        }
+        activity.backFromSection(); activity.openSection(R.id.settings_delivery)
+        onMain {
+            assertTrue(activity.findViewById<View>(R.id.delivery_feishu_option).isSelected)
+            assertEquals(listOf("https://open.feishu.cn/open-apis/bot/v2/hook/draft","draft-sign"),
+                fields(R.string.prefs_remote_hook,R.string.prefs_remote_sign).map { it.text.toString() })
+        }
+        activity.backFromSection(); activity.openSection(R.id.settings_filters)
+        onMain { assertEquals("保留我的草稿",edit(R.string.prefs_filter_prompt).text.toString()) }
         assertEquals(before,instrumentation.targetContext.getSharedPreferences("settings",0).all.filterKeys { it!="language" })
     }
     @Test fun systemLocaleChangeUpdatesRealDialogResourcesAndClosesOwnedDialogs() {

@@ -9,8 +9,6 @@
     <string name="design_summaries">Summaries</string>
     <string name="design_notifications">Notifications</string>
     <string name="design_no_notifications">No notifications yet</string>
-    <string name="design_ai_group">AI summaries</string>
-    <string name="design_reminders_group">Reminders &amp; delivery</string>
     <string name="design_general_group">General</string>
     <string name="design_focusing">Focusing</string>
     <string name="design_paused">Paused</string>
@@ -20,7 +18,6 @@
     <string name="design_round_notices">Pending</string>
     <string name="design_next_check_label">Next check</string>
     <string name="design_notice_count">%1$d</string>
-    <string name="design_last_round">Last summary</string>
     <string name="design_filters">Filters</string>
     <string name="design_details">Original notifications · %1$d</string>
     <string name="design_filter_notice">Stop collecting</string>

@@ -67,6 +67,7 @@ class FocusModeUiTest {
                 activity.findViewById<ViewGroup>(R.id.page_navigation).getChildAt(2).performClick()
             }
             ins.waitForIdleSync()
+            activity.openSection(R.id.settings_background)
             ins.runOnMainSync {
                 views(activity.window.decorView).filterIsInstance<android.widget.Switch>()
                     .first { it.text==activity.getString(R.string.recents_hide) }.performClick()

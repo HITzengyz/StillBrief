@@ -15,4 +15,7 @@ Here is where your data goes when using the app:
 4. **Instant verification codes:**
    When enabled with Feishu bot selected, verification codes and their notification source and text are sent directly to your configured Feishu group, without calling an AI provider. This also works outside focus sessions.
 
+5. **What gets sent during a test?**
+   Checking device status runs locally. Once you confirm a connection or full test, StillBrief sends a fictional meeting request to your selected AI service. Your notifications and filtering preferences stay out of the test. A full test sends the result to your selected destination. A Feishu-only test posts a test message to that group. StillBrief stores test times and results on your phone and keeps the latest Feishu test texts to recognize notifications from its own bot.
+
 **A quick heads-up:** Always use a trusted AI provider, and double-check the URL if you are routing requests through a custom or third-party proxy endpoint.

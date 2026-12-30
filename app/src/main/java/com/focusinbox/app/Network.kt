@@ -12,7 +12,10 @@ class SendUncertain: Exception(ErrorCode.SEND_UNCERTAIN.encoded())
 object Network {
     fun validUrl(value: String, feishu: Boolean=false): Boolean = try {
         val u=URL(value)
-        u.protocol=="https" && u.userInfo==null && u.host.isNotBlank() && (!feishu || (u.host in setOf("open.feishu.cn","open.larksuite.com") && u.path.startsWith("/open-apis/bot/v2/hook/")))
+        val hook="/open-apis/bot/v2/hook/"
+        u.protocol=="https" && u.userInfo==null && u.host.isNotBlank() && (!feishu ||
+            (u.host in setOf("open.feishu.cn","open.larksuite.com") && u.path.startsWith(hook) &&
+                u.path.removePrefix(hook).trim('/').isNotBlank()))
     } catch(_: java.net.MalformedURLException) { false }
     private fun post(url: String, payload: String, headers: Map<String,String> = emptyMap(), sending: Boolean=false): String {
         demand(validUrl(url),ErrorCode.INVALID_URL)

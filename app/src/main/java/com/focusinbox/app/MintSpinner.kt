@@ -18,7 +18,8 @@ import android.widget.Spinner
 import android.widget.TextView
 
 /** Separate collapsed/dropdown rows with no inherited OEM selection or popup tint. */
-class MintSpinner(baseContext: Context,labels: List<String>,selected: Int,description: String):
+class MintSpinner(baseContext: Context,labels: List<String>,selected: Int,description: String, private val compact: Boolean=false,
+    private val icon: ((Int) -> android.graphics.drawable.Drawable)?=null):
     Spinner(ContextThemeWrapper(Appearance.wrap(baseContext),R.style.MintSpinnerTheme),null,0,0,MODE_DROPDOWN,popupTheme(Appearance.wrap(baseContext))) {
     companion object {
         private fun popupTheme(context: Context): Resources.Theme = context.resources.newTheme().apply {
@@ -45,8 +46,8 @@ class MintSpinner(baseContext: Context,labels: List<String>,selected: Int,descri
     }
     init {
         contentDescription=description
-        minimumHeight=dp(52); setPadding(0,0,0,0); backgroundTintList=null
-        val fill=rounded(palette.control)
+        minimumHeight=dp(if(compact) 48 else 52); setPadding(0,0,0,0); backgroundTintList=null
+        val fill=rounded(if(compact) Color.TRANSPARENT else palette.control)
         background=RippleDrawable(ColorStateList.valueOf(pressedFill),fill,rounded(Color.WHITE))
         setPopupBackgroundDrawable(rounded(palette.surface))
         dropDownWidth=ViewGroup.LayoutParams.MATCH_PARENT; dropDownVerticalOffset=dp(4); dropDownHorizontalOffset=0
@@ -56,11 +57,15 @@ class MintSpinner(baseContext: Context,labels: List<String>,selected: Int,descri
             override fun getItemId(position: Int)=position.toLong()
             override fun getView(position: Int,convertView: View?,parent: ViewGroup): View {
                 val row=(convertView as? LinearLayout) ?: LinearLayout(this@MintSpinner.context).apply {
-                    gravity=Gravity.CENTER_VERTICAL; setPadding(dp(14),dp(2),dp(14),dp(2))
+                    gravity=Gravity.CENTER_VERTICAL; setPadding(dp(if(compact) 0 else 14),dp(2),dp(if(compact) 0 else 14),dp(2))
                     addView(text(),LinearLayout.LayoutParams(0,-2,1f))
                     addView(android.widget.ImageView(this@MintSpinner.context).apply { setImageDrawable(UiSymbols.drawable(context,"down",palette.secondary,18)); importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(dp(20),dp(20)))
                 }
-                (row.getChildAt(0) as TextView).text=labels[position]
+                (row.getChildAt(0) as TextView).apply {
+                    text=labels[position]
+                    if(compact) { gravity=Gravity.END or Gravity.CENTER_VERTICAL; textSize=14f; setTextColor(palette.secondary); setPadding(0,0,dp(5),0) }
+                    icon?.let { setCompoundDrawablesRelative(it(position),null,null,null); compoundDrawablePadding=dp(10) }
+                }
                 return row
             }
             override fun getDropDownView(position: Int,convertView: View?,parent: ViewGroup): View {
@@ -69,6 +74,7 @@ class MintSpinner(baseContext: Context,labels: List<String>,selected: Int,descri
                     parent.selector=rowBackground(); parent.divider=android.graphics.drawable.ColorDrawable(palette.outline); parent.dividerHeight=dp(1).coerceAtLeast(1); parent.setPadding(0,0,0,0)
                 }
                 return ((convertView as? TextView) ?: text().apply { setPadding(dp(16),dp(12),dp(16),dp(12)) }).apply {
+                    icon?.let { setCompoundDrawablesRelative(it(position),null,null,null); compoundDrawablePadding=dp(10) }
                     text=labels[position]; background=rowBackground(); isActivated=position==selectedItemPosition
                 }
             }
