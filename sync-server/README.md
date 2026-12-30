@@ -11,7 +11,7 @@
 
 ### 准备文件
 
-在服务器上下载[同步服务压缩包](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.1.0/StillBrief-Sync-2.18.0.zip)，解压后进入 `StillBrief-Sync`。也可以直接用仓库里的文件。
+在服务器上下载与客户端对应的同步服务压缩包，解压后进入 `StillBrief-Sync`。也可以直接用仓库里的文件。
 
 ```sh
 git clone https://github.com/HITzengyz/StillBrief.git
@@ -61,7 +61,7 @@ ssh my-server 'cat /path/to/StillBrief/sync-server/data/StillBrief-pair.json' > 
 ## 两端怎么配对
 
 1. Windows 或 Mac 打开息间，点左下角 **设置 → 导入配对文件**，确认服务器地址。
-2. 电脑在「设置」中点 **手机扫码配对**。手机进入 **设置 → 日历与多端同步 → 扫一扫配对**，扫码后核对地址并点 **开始同步**。如果两端同一天已有不同安排，先核对再选择保留哪一整天。
+2. 打开 **设置 → 添加设备**，用手机扫码或点 **复制配对链接**。新设备打开链接，核对地址并点 **开始同步**。也可复制后在电脑 **设置** 或安卓 **设置 → 日历与多端同步** 里选 **粘贴配对链接**。如果两端同一天已有不同安排，先核对再选择保留哪一整天。
 3. 在电脑上排一段明天 14:00 的组会，打开手机，把它改到 14:30。电脑收到新时间，就说明两个方向都通了。
 4. 要联动计时，在手机上允许通知读取并确认监听已连接。在电脑点 **开始这件事**，底栏出现「手机已响应」后，再试暂停和继续。只想同步日程，在桌面设置里关闭 **专注联动**。
 
@@ -70,11 +70,13 @@ ssh my-server 'cat /path/to/StillBrief/sync-server/data/StillBrief-pair.json' > 
   <img src="https://raw.githubusercontent.com/HITzengyz/StillBrief/desktop-v1.1.0/docs/images/shixu-synced.png" width="192" alt="手机上同步后的 14:30 组会">
 </p>
 
-### 扫码配对
+### 扫码和临时链接
 
-[桌面 1.1.0](https://github.com/HITzengyz/StillBrief/releases/tag/desktop-v1.1.0) 和 [安卓 2.18.0](https://github.com/HITzengyz/StillBrief/releases/tag/v2.18.0) 起支持扫码。旧服务器先按下文更新程序，再重启息间同步服务。原有配对和日程保留。不方便扫码时，在手机上选「导入服务器配对文件」即可。
+桌面 1.2.0 和安卓 2.19.0 支持复制和打开配对链接。先更新同步服务并重启，保留原有数据目录、令牌和证书。旧桌面 1.1.0 仍能生成两分钟的二维码。
 
-二维码包含服务器地址、一次性随机码，以及 IP 模式下的证书指纹。只在自己的设备上展示，任何先兑换成功的人都能访问日程。一次只能有一个有效码，刷新、兑换或重启服务会让旧码失效。关闭窗口时电脑会请求撤销，断网时服务端仍会在签发两分钟后自动拒绝。已配对的手机不受倒计时影响。
+新邀请从生成起 10 分钟内有效。链接和二维码包含同一个随机码、服务器地址，以及 IP 模式的证书指纹。任何先兑换成功的人都能访问日程，请只发给自己的设备。每台服务器同时只保留一个邀请。重新生成、兑换成功或重启服务都会让旧邀请失效。
+
+只展示二维码时，关闭窗口会请求撤销邀请。点过「复制配对链接」后，关窗不影响剩余时间。已配对的设备不受邀请过期影响。安卓已连接的设备也可以在「日历与多端同步」中复制新链接。
 
 ### 同步范围
 
@@ -144,4 +146,4 @@ IP 模式的证书到期前，先停服务，把数据目录中的 `local.pem`�
 
 在本目录执行 `python3 -B -m unittest -v`。从仓库根目录还可以运行 `node --test desktop/tests/sync.test.cjs`，用桌面客户端实际连接临时 HTTPS 服务，测试鉴权、同步和重启后读取。需要 Node.js 22、Python 和 OpenSSL。
 
-接口使用 `Authorization: Bearer <token>`。`GET /api/plans` 支持 ETag，`POST /api/plans` 按日期和版本更新，冲突返回 409。`GET /api/pair` 读取配对资料，受令牌保护的 `POST /api/pair` 签发、查询和撤销二维码，手机通过 `POST /api/pair/claim` 提交一次性随机码，`/api/focus` 用于计时联动。
+接口使用 `Authorization: Bearer <token>`。`GET /api/plans` 支持 ETag，`POST /api/plans` 按日期和版本更新，冲突返回 409。`GET /api/pair` 读取配对资料，受令牌保护的 `POST /api/pair` 签发、查询和撤销邀请（新版签发请求为 `{"action":"issue","ttl":600}`），新设备通过 `POST /api/pair/claim` 提交一次性随机码，`/api/focus` 用于计时联动。

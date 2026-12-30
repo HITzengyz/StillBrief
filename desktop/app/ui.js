@@ -294,7 +294,7 @@ async function quitting(){
 }
 function action(key){
  if(key==='quit')return quitting()
- if(zoom&&['settings','add','today'].includes(key))return compact().then(()=>action(key))
+ if(zoom&&['settings','add','today','open-link'].includes(key))return compact().then(()=>action(key))
  switch(key){
    case 'close':close();break
    case 'week':case 'day':week=key==='week';close();draw();break
@@ -314,9 +314,15 @@ function action(key){
    case 'stop':case 'pause':timerChange(key);break
    case 'compact':compact();break
    case 'settings':openSettings();break
-   case 'pair':case 'unpair':pair(key==='pair');break
+   case 'open-link':
+     if(origin)return toast('已连接服务器，请先断开配对')
+     if(!form.hidden)return toast('请先完成编辑，再打开配对链接')
+     if(!config.open)openSettings()
+     pair(key);break
+   case 'pair':case 'paste-link':case 'unpair':pair(key);break
+   case 'copy-link':copyLink();break
    case 'show-code':showCode();break
-   case 'hide-code':scan.close();break
+   case 'hide-code':if(scan.open)scan.close();break
    case 'sync':case 'wake':syncNow();focusSync();break
  }
 }
@@ -401,10 +407,10 @@ function status(){
  q('#sync').classList.toggle('problem',!!n||cloud.includes('失败'))
  if(config.open){
    q('#feedback').textContent=[cloud,linkStatus].filter(Boolean).join(' · ')
-   q('[data-do=pair]').hidden=!!origin
+   q('[data-do=paste-link]').hidden=q('[data-do=pair]').hidden=!!origin
    q('[data-do=show-code]').hidden=q('[data-do=unpair]').hidden=q('[data-do=sync]').hidden=!origin
    q('#help').textContent=origin?origin+' · 日程自动同步。开启联动后，手机会跟随电脑开始、暂停和结束专注。':
-     '先导入服务器的 StillBrief-pair.json，再用手机扫码配对。'
+     '从已连接的设备复制配对链接。首台设备请导入 StillBrief-pair.json。'
  }
 }
 function showConflicts(){
@@ -426,10 +432,22 @@ function showConflicts(){
  }
 }
 const scan=q('#scan'), canvas=q('#scan canvas'), scanNote=q('#scan-note'), scanTime=q('#scan-time')
-let generation=0, countdown
+const copyButton=q('[data-do=copy-link]')
+let generation=0, countdown, copyTimer
+async function copyLink(){
+ const turn=generation
+ clearTimeout(copyTimer)
+ const ok=await bridge.copyLink().catch(()=>false)
+ if(turn!==generation)return
+ copyButton.textContent=ok?'已复制':'复制失败，请重试'
+ copyTimer=setTimeout(()=>copyButton.textContent='复制配对链接',2500)
+}
 function clearCode(message){
  generation++
  clearInterval(countdown)
+ clearTimeout(copyTimer)
+ copyButton.disabled=true
+ copyButton.textContent='复制配对链接'
  canvas.width=0
  canvas.hidden=true
  scanNote.hidden=false
@@ -456,22 +474,23 @@ async function showCode(){
  ctx.fillStyle='#101826'
  pixels.forEach((row,y)=>row.forEach((dark,x)=>{if(dark)ctx.fillRect((x+4)*6,(y+4)*6,6,6)}))
  canvas.hidden=false
+ copyButton.disabled=false
  scanNote.hidden=true
  q('#scan button.softbtn').disabled=false
  let checking=false, next=0
  async function update(){
    const now=Date.now(), secs=Math.ceil((expires-now)/1000)
-   if(secs<=0)return clearCode('二维码已过期，请刷新')
-   scanTime.textContent=Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0')+' 后失效 · 仅限本人'
+   if(secs<=0)return clearCode('邀请已过期，请重新生成')
+   scanTime.textContent=Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0')+' 后失效 · 仅可使用一次'
    if(checking||now<next)return
    next=now+2000
    checking=true
    try{
      const state=await bridge.codeStatus()
      if(turn!==generation)return
-     if(state==='used')clearCode('手机已领取配对信息')
-     else if(state!=='waiting')clearCode('二维码已失效，请刷新')
-   }catch{if(turn===generation)clearCode('连接中断，请刷新')}
+     if(state==='used')clearCode('新设备已领取配对信息')
+     else if(state!=='waiting')clearCode('邀请已失效，请重新生成')
+   }catch{if(turn===generation)clearCode('连接中断，请重新生成')}
    finally{checking=false}
  }
  countdown=setInterval(update,500)
@@ -498,15 +517,17 @@ q('#link').onchange=e=>{
  else linkStatus=''
  persist();tick();status()
 }
-async function pair(connect){
+async function pair(source){
+ const connect=source!=='unpair'
  if(pairing||syncing||exchanging)return q('#feedback').textContent='正在同步，稍后再试'
  if(!connect&&prefs.timer&&prefs.link)return q('#feedback').textContent='先结束专注，或关闭联动后再断开'
  pairing=true
  try {
    if(connect){
-     const next=await bridge.pair()
+     const next=await bridge.pair(source)
      if(!next)return
-     origin=next
+     if(next.error){cloud=next.error;return}
+     origin=next.url
    }else{
      await bridge.unpair();origin=null
    }
@@ -611,6 +632,7 @@ async function boot(){
  if(origin&&prefs.server&&prefs.server!==origin) throw Error('配对信息不一致')
  theme();draw(true)
  bridge.onAction(action)
+ bridge.linkReady()
  lastMinute=Math.floor(Date.now()/60000)
  setInterval(()=>{
    const minuteNow=Math.floor(Date.now()/60000)

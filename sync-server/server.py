@@ -58,7 +58,7 @@ def validate(payload):
 
 class PairInvites:
     """One outstanding invitation per personal server, never persisted."""
-    TTL = 120
+    TTL = 600
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -70,13 +70,15 @@ class PairInvites:
         if not isinstance(payload, dict):
             raise ValueError()
         with self.lock:
-            if not claim and payload == {'action': 'issue'}:
+            # Desktop 1.1.0 only accepts exactly 120 seconds. New clients request ten minutes.
+            if not claim and payload in ({'action': 'issue'}, {'action': 'issue', 'ttl': self.TTL}):
+                ttl = self.TTL if 'ttl' in payload else 120
                 if 'url' not in profile:
                     return 409, {'error': 'no_origin'}
                 self.code = secrets.token_urlsafe(32)
-                self.deadline = time.monotonic() + self.TTL
+                self.deadline = time.monotonic() + ttl
                 self.used = False
-                return 200, {'code': self.code, 'ttl': self.TTL}
+                return 200, {'code': self.code, 'ttl': ttl}
             code = payload.get('code')
             matches = (self.code is not None and time.monotonic() < self.deadline and
                        isinstance(code, str) and code.isascii() and hmac.compare_digest(self.code, code))

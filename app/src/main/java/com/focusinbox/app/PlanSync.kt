@@ -67,6 +67,11 @@ internal object PlanSync {
         push(c)
     }
 
+    @Synchronized fun join(c:Context,profile:String,origin:String):Boolean {
+        if(Settings(c).paired) return false
+        pair(c,profile,origin)
+        return true
+    }
     @Synchronized fun pair(c:Context,profile:String,origin:String) {
         val versions=c.remotePrefs()
         if(versions.getString("origin",null)!=origin && !versions.edit().clear().putString("origin",origin).commit()) throw IOException()

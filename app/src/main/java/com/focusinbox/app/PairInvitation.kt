@@ -3,6 +3,7 @@ package com.focusinbox.app
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URL
+import java.util.Base64
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.CertificateFactory
@@ -12,16 +13,42 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 
 internal class ExpiredInvitation : Exception()
+internal class UpdateSyncServer : IOException()
+
+private fun fingerprint(cert:X509Certificate)=MessageDigest.getInstance("SHA-256")
+    .digest(cert.encoded).joinToString("") { "%02x".format(it) }
+
+private const val QR_PREFIX="stillbrief:pair:1:"
+private const val LINK_PREFIX="stillbrief://pair#"
+
+internal fun pairingLink(origin:String,code:String,certificate:X509Certificate?):String {
+    require(code.matches(Regex("[A-Za-z0-9_-]{43}")))
+    val data=JSONObject().put("url",syncOrigin(origin)).put("code",code)
+    if(certificate!=null) data.put("sha256",fingerprint(certificate))
+    return LINK_PREFIX+Base64.getUrlEncoder().withoutPadding().encodeToString(data.toString().toByteArray())
+}
 
 internal class PairInvitation(text:String) {
     val origin:String
     private val code:String
     private val pin:String?
 
+    companion object {
+        fun fromLink(text:String):PairInvitation? {
+            if(text.length>1400 || !text.startsWith("stillbrief://")) return null
+            return try { PairInvitation(text) }
+                catch(_:org.json.JSONException) { null } catch(_:IllegalArgumentException) { null }
+        }
+    }
+
     init {
-        val prefix="stillbrief:pair:1:"
-        require(text.startsWith(prefix) && text.length<=1024)
-        val json=JSONObject(text.substring(prefix.length))
+        val raw=if(text.startsWith(QR_PREFIX)) text.removePrefix(QR_PREFIX) else {
+            val payload=Regex("stillbrief://pair/?#([A-Za-z0-9_-]{1,1366})").matchEntire(text)
+            requireNotNull(payload)
+            Base64.getUrlDecoder().decode(payload.groupValues[1]).toString(Charsets.UTF_8)
+        }
+        require(raw.length<=1024)
+        val json=JSONObject(raw)
         origin=syncOrigin(json.getString("url"))
         code=json.getString("code").also { require(it.matches(Regex("[A-Za-z0-9_-]{43}"))) }
         pin=if(json.has("sha256")) json.getString("sha256").also {
@@ -32,9 +59,7 @@ internal class PairInvitation(text:String) {
 
     private fun verify(cert:X509Certificate) {
         cert.checkValidity()
-        val digest=MessageDigest.getInstance("SHA-256").digest(cert.encoded)
-        val actual=digest.joinToString("") { "%02x".format(it) }
-        if(actual!=pin) throw CertificateException("Pairing certificate mismatch")
+        if(fingerprint(cert)!=pin) throw CertificateException("Pairing certificate mismatch")
     }
 
     // A private IP server is identified by the certificate on the trusted desktop.

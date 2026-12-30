@@ -185,7 +185,10 @@ html{color-scheme:light dark}body{margin:0;overflow:hidden}
 #sbdesk26 #scan{width:min(354px,92%)}
 #sbdesk26 .scan-area{display:grid;place-items:center;aspect-ratio:1;background:var(--soft);border-radius:15px;text-align:center;margin:16px 0}
 #sbdesk26 .scan-area canvas{display:block;width:100%;border-radius:15px;image-rendering:pixelated}
-#sbdesk26 #scan-time{color:var(--sub);font-size:13px}
+#sbdesk26 #scan-title:focus{outline:none}
+#sbdesk26 #scan-time{text-align:center}
+#sbdesk26 #scan button:disabled{opacity:.55}
+#sbdesk26 #scan .solid{flex:1}
 #sbdesk26 #scan-note{padding:20px;color:var(--blue)}
 #sbdesk26 .config:has(+ #scan[open]){visibility:hidden}
 #sbdesk26 .config:has(+ #scan[open])::backdrop{background:transparent}

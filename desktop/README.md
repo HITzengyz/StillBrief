@@ -1,10 +1,10 @@
-# 息间桌面版 1.1
+# 息间桌面版 1.2
 
 早上先排个大概。到了工位，点计划里的「开始这件事」。左边留着原来的安排，右边记下你真正花掉的时间。中途接了个电话，暂停一下，回来再继续。
 
 ## 安装
 
-[Windows x64](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.1.0/StillBrief-1.1.0-Windows-x64.zip) · [Mac M 系列](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.1.0/StillBrief-1.1.0-macOS-AppleSilicon.zip) · [Mac Intel](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.1.0/StillBrief-1.1.0-macOS-Intel.zip)
+[Windows x64](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.2.0/StillBrief-1.2.0-Windows-x64.zip) · [Mac M 系列](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.2.0/StillBrief-1.2.0-macOS-AppleSilicon.zip) · [Mac Intel](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.2.0/StillBrief-1.2.0-macOS-Intel.zip)
 
 - Windows x64 请解压整个压缩包，打开文件夹里的 `StillBrief.exe`。把它固定到任务栏，其他文件留在原位。
 - Mac 在「关于本机」里看芯片类型，M 系列用 AppleSilicon，Intel 用 Intel。解压后把 `StillBrief.app` 拖到「应用程序」。
@@ -27,12 +27,12 @@ Mac 包使用本地签名，未做 Apple 公证。Windows 包未附发行商签�
 
 ## 让手机跟着电脑专注
 
-1. [部署或更新同步服务](../sync-server/README.md)。已有服务保留 `data/` 和 `.env`，更新程序并重启。域名版从网页右上角「手机配对」下载。IP 版直接从服务器的数据目录取回 `StillBrief-pair.json`。文件里有访问凭据，只给自己的设备用。
-2. 电脑左下角点「设置 → 导入配对文件」，确认后点「手机扫码配对」。手机打开息间 2.18.0 或更新版本，在「设置 → 日历与多端同步 → 扫一扫配对」中扫码，确认地址后点「开始同步」。已配对的设备无需重复连接。
+1. 下载[同步服务 2.19.0](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.2.0/StillBrief-Sync-2.19.0.zip)，按说明[部署或更新同步服务](../sync-server/README.md)。已有服务保留 `data/` 和 `.env`，更新程序并重启。域名版从网页右上角「手机配对」下载。IP 版直接从服务器的数据目录取回 `StillBrief-pair.json`。文件里有访问凭据，只给自己的设备用。
+2. 第一台电脑点「设置 → 导入配对文件」。之后点「设置 → 添加设备」，用手机扫码，或点「复制配对链接」发给自己的手机或另一台电脑。新设备打开链接，核对服务器地址，点「开始同步」。无法点击时，电脑在「设置」中选「粘贴配对链接」，安卓 2.19.0 在「设置 → 日历与多端同步」里选同名入口。
 3. 手机上开启通知读取，确认「监听已连接」。要让 AI 筛选消息，请在手机设置里启用分析并选好提醒方式。
 4. 在电脑开始一项计划，底栏显示「手机已响应」就说明手机收到了这次操作。暂停、继续、结束也会传给手机。手机按原有规则分析这一轮的通知。
 
-二维码只在本机绘制，两分钟内有效，刷新会让上一张失效。请只给自己的手机扫。若电脑提示「请更新同步服务」，请更新服务器程序并重启，或在手机上直接导入原文件。
+二维码和链接共用一次邀请，生成后 10 分钟内有效。复制后可以关掉窗口。点「重新生成」会让上一条立即失效。只有先拿到并使用邀请的设备才能加入，请私下传给自己的设备。
 
 两端配对后默认联动。同一时间只允许一台电脑发起联动。手机已有独立专注时优先保留手机上的计时。联动方向为电脑控制手机，手机单独开始不会在电脑生成实际记录。
 

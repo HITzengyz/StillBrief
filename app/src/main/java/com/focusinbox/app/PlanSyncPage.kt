@@ -2,6 +2,9 @@ package com.focusinbox.app
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.PersistableBundle
 import android.net.Uri
 import android.widget.LinearLayout
 import org.json.JSONException
@@ -55,6 +58,13 @@ internal fun MainActivity.syncPage() {
             DesktopLink.refresh(this,reset=true)
         }
         note(cloud,tr(R.string.desktop_link_hint))
+        var copying=false
+        entry(cloud,R.string.sync_copy_link,icon="pairLink") {
+            if(!copying) {
+                copying=true
+                copyPairLink { copying=false }
+            }
+        }
         stop(cloud,R.string.sync_disconnect,R.string.sync_keep) { syncTask { PlanSync.pair(applicationContext,"","") } }
         val conflicts=versions.all.keys.filter { it.startsWith("conflict/") }.sorted()
         if(conflicts.isNotEmpty()) {
@@ -68,6 +78,10 @@ internal fun MainActivity.syncPage() {
     } else {
         entry(cloud,R.string.sync_scan,icon="scan") {
             startActivity(Intent(this,PairScannerActivity::class.java))
+        }
+        entry(cloud,R.string.sync_paste_link,icon="pairLink") {
+            val clip=getSystemService(ClipboardManager::class.java).primaryClip
+            importPairLink(clip?.getItemAt(0)?.text?.toString().orEmpty().trim())
         }
         entry(cloud,R.string.sync_pair,icon="lock") {
             openSyncFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"),PAIR_PLAN)
@@ -92,6 +106,35 @@ internal fun MainActivity.syncPage() {
     if(cal!=null || settings.paired) button(tr(R.string.sync_now),primary=true) { PlanSync.push(this); toast(tr(R.string.sync_work)) }
     entry(group(R.string.sync_ics),R.string.sync_all) { exportCalendar(null) }
     note(content,tr(R.string.sync_scope))
+}
+
+internal fun MainActivity.importPairLink(text:String) {
+    if(settings.paired) { toast(tr(R.string.sync_already_paired)); return }
+    val invitation=PairInvitation.fromLink(text)
+    if(invitation==null) { toast(tr(R.string.sync_invalid_link)); return }
+    confirmInvitation(invitation,{}) { toast(tr(R.string.sync_connecting)) }
+}
+
+private fun MainActivity.copyPairLink(done:()->Unit) {
+    thread(name="copy-pair-link") {
+        var error=R.string.sync_scan_failed
+        val link=try {
+            readCredential {
+                try { PlanRemote(settings.planProfile).issueLink() }
+                catch(_:UpdateSyncServer) { error=R.string.sync_update_server; null }
+                catch(_:InvalidPair) { error=R.string.sync_auth_error; null }
+            }
+        } catch(_:JSONException) { null }
+        runOnUiThread {
+            done()
+            if(isFinishing || isDestroyed || !hasWindowFocus() || !settings.paired) return@runOnUiThread
+            if(link==null) { toast(tr(error)); return@runOnUiThread }
+            val clip=ClipData.newPlainText(tr(R.string.sync_copy_link),link)
+            clip.description.extras=PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE",true) }
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+            toast(tr(R.string.sync_link_copied))
+        }
+    }
 }
 
 private fun MainActivity.syncTask(action:()->Unit) {

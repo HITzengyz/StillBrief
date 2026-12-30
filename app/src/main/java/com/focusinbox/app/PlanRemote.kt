@@ -7,6 +7,7 @@ import java.net.URI
 import java.net.URL
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 import java.time.LocalDate
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
@@ -55,8 +56,10 @@ internal class PlanRemote(profile:String) {
     val origin=syncOrigin(data.getString("url"))
     private val token=data.getString("token").also { require(it.matches(Regex("[A-Za-z0-9_-]{40,64}"))) }
     // An optional private TLS certificate applies only to this endpoint. Host checks stay enabled.
-    private val factory=data.optString("certificate").takeIf { it.isNotEmpty() }?.let {
-        val cert=CertificateFactory.getInstance("X.509").generateCertificate(it.byteInputStream())
+    private val certificate=data.optString("certificate").takeIf { it.isNotEmpty() }?.let {
+        CertificateFactory.getInstance("X.509").generateCertificate(it.byteInputStream()) as X509Certificate
+    }
+    private val factory=certificate?.let { cert ->
         val keys=KeyStore.getInstance(KeyStore.getDefaultType()).apply {
             load(null,null); setCertificateEntry("sync",cert)
         }
@@ -65,12 +68,12 @@ internal class PlanRemote(profile:String) {
     }
     var snapshotTag:String?=null
         private set
-    private fun request(body:JSONObject?=null,tag:String?=null,focus:Boolean=false):Pair<Int,JSONObject> {
-        val http=URL(origin + if(focus) "/api/focus" else "/api/plans").openConnection() as HttpsURLConnection
+    private fun request(body:JSONObject?=null,tag:String?=null,route:String="plans"):Pair<Int,JSONObject> {
+        val http=URL("$origin/api/$route").openConnection() as HttpsURLConnection
         try {
             factory?.let { http.sslSocketFactory=it }
             http.instanceFollowRedirects=false
-            http.connectTimeout=6000; http.readTimeout=if(focus && tag!=null) 34000 else 10000
+            http.connectTimeout=6000; http.readTimeout=if(route=="focus" && tag!=null) 34000 else 10000
             http.setRequestProperty("Authorization","Bearer "+token)
             if(tag!=null) http.setRequestProperty("If-None-Match",tag)
             if(body!=null) {
@@ -80,21 +83,27 @@ internal class PlanRemote(profile:String) {
             }
             val status=http.responseCode
             if(status==304 && tag!=null) return status to JSONObject()
-            if(!focus && body==null) snapshotTag=http.getHeaderField("ETag")
+            if(route=="plans" && body==null) snapshotTag=http.getHeaderField("ETag")
             val stream=when {
                 status==200 -> http.inputStream
                 status==409 && body!=null -> http.errorStream ?: throw IOException()
                 status==401 || status==403 -> throw InvalidPair()
+                route=="pair" && (status==400 || status==404) -> throw UpdateSyncServer()
                 else -> throw IOException("HTTP "+status)
             }
             return status to JSONObject(stream.limitedText(8*1024*1024))
         } finally { http.disconnect() }
     }
+    fun issueLink():String {
+        val (status,invite)=request(JSONObject().put("action","issue").put("ttl",600),route="pair")
+        if(status!=200 || invite.optInt("ttl")!=600) throw UpdateSyncServer()
+        return pairingLink(origin,invite.getString("code"),certificate)
+    }
     fun focus(previous:String?=null):JSONObject? {
-        val (status,data)=request(tag=previous?.let { "\""+it+"\"" },focus=true)
+        val (status,data)=request(tag=previous?.let { "\""+it+"\"" },route="focus")
         return if(status==304) null else data
     }
-    fun publishFocus(payload:JSONObject)=request(body=payload,focus=true)
+    fun publishFocus(payload:JSONObject)=request(body=payload,route="focus")
 
     fun download()=checkNotNull(changes(null))
     fun changes(tag:String?):Map<LocalDate,RemotePlan>? {

@@ -51,6 +51,14 @@ object UiSymbols {
                             paint.style=Paint.Style.STROKE
                         } else { lines(10f,9f,10f,15f); lines(14f,9f,14f,15f) }
                     }
+                    "pairLink" -> {
+                        save()
+                        rotate(-45f,12f,12f)
+                        drawRoundRect(1.5f,8f,11f,16f,4f,4f,paint)
+                        drawRoundRect(13f,8f,22.5f,16f,4f,4f,paint)
+                        lines(8f,12f,16f,12f)
+                        restore()
+                    }
                     "scan" -> {
                         lines(3f,8f,3f,4f,8f,4f); lines(16f,4f,21f,4f,21f,8f)
                         lines(3f,16f,3f,20f,8f,20f); lines(16f,20f,21f,20f,21f,16f)

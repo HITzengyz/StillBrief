@@ -1064,6 +1064,12 @@ class MainActivity : Activity() {
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handleNotificationIntent(intent) }
     private fun handleNotificationIntent(incoming: Intent?) {
+        if(incoming?.action==Intent.ACTION_VIEW && incoming.data?.scheme=="stillbrief") {
+            setIntent(Intent(this,MainActivity::class.java))
+            show(SYNC_PAGE)
+            importPairLink(incoming.dataString.orEmpty())
+            return
+        }
         if(incoming?.action==FocusWidgets.OPEN_ACTION) {
             if(incoming.getIntExtra("widget_page",0)==TODAY_PAGE) {
                 planner.date=null

@@ -1,5 +1,5 @@
 // Optional end-to-end test with PairScanTest. The image is for an isolated virtual camera.
-const {app,dialog,safeStorage}=require('electron')
+const {app,dialog,safeStorage,clipboard}=require('electron')
 const {once}=require('node:events')
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const assert=require('node:assert/strict')
@@ -13,6 +13,11 @@ app.setPath('userData',dir)
 dialog.showOpenDialog=async()=>({filePaths:[file]})
 dialog.showMessageBox=async()=>({response:0})
 safeStorage.encryptString=()=>Buffer.from('test')
+// Isolate the clipboard from the user's desktop.
+const linkFile=process.env.TEST_LINK_FILE
+let copied
+clipboard.writeText=text=>{copied=text}
+clipboard.readText=()=>copied
 const created=once(app,'browser-window-created')
 require('../app/main.cjs')
 async function run(){
@@ -29,6 +34,19 @@ async function run(){
    throw Error('Timed out at '+expr)
  }
  await until("!!q('.lane')")
+ if(linkFile && fs.existsSync(linkFile)){
+   copied=fs.readFileSync(linkFile,'utf8')
+   assert.equal(require('../app/invite.cjs').parseLink(copied).url,profile.url)
+   if(process.env.TEST_OPEN_LINK) app.emit('open-url',{preventDefault(){}},copied)
+   else {
+     await click('settings')
+     await click('paste-link')
+   }
+   await until("origin && cloud==='计划已同步'")
+   assert.equal(await js("origin"),profile.url)
+   console.log('Imported phone link and synced')
+   return app.exit(0)
+ }
  await request(profile,'plans',{date:'2027-03-01',base:'',slots:[
    {id:'qr',project:'go',name:'学习',from:610,until:640,title:'扫码测试'}]})
  await click('settings')
@@ -46,6 +64,17 @@ async function run(){
  await click('show-code')
  await until("scan.open && !canvas.hidden")
  if(process.env.CAPTURE)fs.writeFileSync(path.join(process.env.CAPTURE,'desktop.png'),(await wc.capturePage()).toPNG())
+ if(linkFile){
+   assert.match(await js('scanTime.textContent'),/^(10:00|9:5[0-9])/)
+   await click('copy-link')
+   await until("copyButton.textContent==='已复制'")
+   await click('hide-code')
+   await until("!scan.open && canvas.hidden")
+   assert.equal(require('../app/invite.cjs').parseLink(copied).url,profile.url)
+   fs.writeFileSync(linkFile,copied,{mode:0o600})
+   console.log('Copied desktop link and closed window')
+   return app.exit(0)
+ }
  const png=await js(`(()=>{
    const c=document.createElement('canvas')
    c.width=1280;c.height=960

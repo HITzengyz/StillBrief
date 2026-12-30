@@ -1,14 +1,25 @@
-const {app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, safeStorage, dialog, powerMonitor} = require('electron')
+const {app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, safeStorage, dialog, powerMonitor, clipboard} = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const {profileOf,request} = require('./transport.cjs')
-const {Invite} = require('./invite.cjs')
+const {Invite,parseLink,claim} = require('./invite.cjs')
 const invite = new Invite()
 const mac = process.platform==='darwin'
+// Keep protocol arguments in the main process, including during cold start.
+let pendingLink, ready=false
+function receiveLink(url) {
+  if (!url?.startsWith('stillbrief:')) return
+  pendingLink=url
+  if (ready) send('open-link')
+}
+function linkArg(args) { return args.find(arg=>arg.startsWith('stillbrief:')) }
 app.setName('StillBrief')
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance',show)
+  app.on('open-url',(event,url)=>{event.preventDefault();show();receiveLink(url)})
+  app.on('second-instance',(_,args)=>{show();receiveLink(linkArg(args))})
+  receiveLink(linkArg(process.argv))
+  ipcMain.on('link-ready',()=>{ready=true;if(pendingLink)send('open-link')})
   app.on('activate',show)
   app.on('before-quit',event=>{
     if (!quitting && win && !win.isDestroyed()) {
@@ -43,6 +54,7 @@ function update({title='',count='',state='idle'}={}) {
 }
 
 function launch() {
+  if(process.platform==='win32' && app.isPackaged) app.setAsDefaultProtocolClient('stillbrief')
   const dir = app.getPath('userData')
   const file = path.join(dir,'schedule.json')
   const secret = path.join(dir,'pair.bin')
@@ -89,34 +101,53 @@ function launch() {
   })
   ipcMain.on('quit-ready',()=>{if(quitting)app.quit()})
   ipcMain.on('status',(_,info)=>update(info))
-  ipcMain.handle('pair',async()=>{
+  async function pickProfile(){
     const picked=await dialog.showOpenDialog(win,{title:'选择 StillBrief-pair.json',
       properties:['openFile'],filters:[{name:'配对文件',extensions:['json']}]})
     if (picked.canceled) return
     const file=picked.filePaths[0]
     if (fs.statSync(file).size>32768) throw Error('文件过大')
-    const next=profileOf(fs.readFileSync(file,'utf8'))
+    return profileOf(fs.readFileSync(file,'utf8'))
+  }
+  ipcMain.handle('pair',async(_,source)=>{
+    if (profile) return {error:'已连接服务器，请先断开配对'}
+    let invitation
+    if(source==='paste-link'||source==='open-link'){
+      const text=source==='paste-link'?clipboard.readText():pendingLink
+      if(source==='open-link')pendingLink=undefined
+      try { invitation=parseLink(text||'') }
+      catch { return {error:'请复制完整的息间配对链接'} }
+    }
+    const target=invitation||await pickProfile()
+    if(!target)return
     const {response}=await dialog.showMessageBox(win,{
       type:'question',buttons:['开始同步','取消'],defaultId:0,cancelId:1,
-      message:'连接到 '+next.url+'？',
+      message:'连接到 '+target.url+'？',
       detail:'所有日期的计划会双向同步。专注联动开启时，手机会跟随电脑计时。'
     })
     if (response!==0) return
+    let next=target
+    if(invitation){
+      try { next=await claim(invitation) }
+      catch(e){return {error:['链接已使用或失效，请重新生成','服务器证书不匹配','请更新同步服务'].includes(e.message)
+        ?e.message:'配对失败，请检查网络和服务器地址后重试'}}
+    }
     const result=await request(next,'plans')
     if (result.status!==200||!result.data.days) throw Error('请核对服务器')
     write(secret,safeStorage.encryptString(JSON.stringify(next)))
     profile=next
     pairError=false
-    return profile.url
+    return {url:profile.url}
   })
-  win.on('hide',()=>{invite.cancel();send('hide-code')})
-  app.on('before-quit',()=>invite.cancel())
+  win.on('hide',()=>{invite.hide();send('hide-code')})
+  app.on('before-quit',()=>invite.hide())
   ipcMain.handle('show-code',async()=>{
     try { return await invite.open(profile) }
     catch (e) { return {error:['配对已失效','请更新同步服务'].includes(e.message)?e.message:'连接失败，请检查网络后重试'} }
   })
   ipcMain.handle('code-status',()=>invite.status())
-  ipcMain.on('hide-code',()=>invite.cancel())
+  ipcMain.handle('copy-link',()=>invite.copy(clipboard))
+  ipcMain.on('hide-code',()=>invite.hide())
   ipcMain.handle('unpair',()=>{
     invite.cancel()
     if (fs.existsSync(secret)) fs.unlinkSync(secret)

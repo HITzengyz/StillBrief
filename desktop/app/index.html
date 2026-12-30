@@ -71,8 +71,9 @@
       <label>专注联动<input type="checkbox" id="link"></label>
       <p id="help"></p>
       <div class="line">
-        <button class="solid" data-do="pair">导入配对文件</button>
-        <button class="solid" data-do="show-code" hidden>手机扫码配对</button>
+        <button class="solid" data-do="paste-link">粘贴配对链接</button>
+        <button class="softbtn" data-do="pair">导入配对文件</button>
+        <button class="solid" data-do="show-code" hidden>添加设备</button>
         <button class="softbtn" data-do="sync">立即同步</button>
         <button class="softbtn" data-do="unpair">断开配对</button>
       </div>
@@ -80,16 +81,18 @@
       <div id="conflicts"></div>
     </dialog>
     <dialog class="config" id="scan" aria-labelledby="scan-title">
-      <div class="line between"><strong id="scan-title" tabindex="-1" autofocus>手机扫码配对</strong>
+      <div class="line between"><strong id="scan-title" tabindex="-1" autofocus>添加设备</strong>
         <button class="ic" data-do="hide-code" aria-label="关闭二维码" data-icon="x"></button>
       </div>
-      <p>打开手机息间，进入「设置 → 日历与多端同步」，点「扫一扫配对」。</p>
+      <p>用息间扫码，或把链接发给自己的另一台设备。</p>
       <div class="scan-area">
         <canvas hidden aria-label="一次性配对二维码"></canvas>
         <strong id="scan-note" role="status"></strong>
       </div>
-      <div class="line between"><span id="scan-time"></span>
-        <button class="softbtn" data-do="show-code">刷新二维码</button>
+      <p id="scan-time"></p>
+      <div class="line between">
+        <button class="solid" data-do="copy-link" disabled aria-live="polite">复制配对链接</button>
+        <button class="softbtn" data-do="show-code">重新生成</button>
       </div>
     </dialog>
   </div>

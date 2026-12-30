@@ -43,9 +43,11 @@ class SyncTests(unittest.TestCase):
         def claim(code):
             return self.call(dict(code=code), False, '/api/pair/claim')
         self.assertEqual(401, manage(auth=False)[0])
-        first = manage()[1]['code']
+        legacy = manage()[1]
+        self.assertEqual(120, legacy['ttl'])
+        first = legacy['code']
         self.assertNotEqual(first, self.token)
-        second = manage()[1]['code']
+        second = manage(ttl=600)[1]['code']
         self.assertEqual(410, claim(first)[0])
         manage('cancel', code=first)
         self.assertEqual(401, manage('status', auth=False, code=second)[0])
@@ -62,8 +64,12 @@ class SyncTests(unittest.TestCase):
         manage('cancel', code=third)
         self.assertEqual(410, claim(third)[0])
         with patch('server.time.monotonic', return_value=100):
-            last = manage()[1]['code']
-        with patch('server.time.monotonic', return_value=220):
+            invitation = manage(ttl=600)[1]
+            self.assertEqual(600, invitation['ttl'])
+            last = invitation['code']
+        with patch('server.time.monotonic', return_value=699.99):
+            self.assertEqual('waiting', manage('status', code=last)[1]['state'])
+        with patch('server.time.monotonic', return_value=700):
             self.assertEqual(410, claim(last)[0])
         self.assertEqual({}, self.db.snapshot()['days'])
 

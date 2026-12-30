@@ -109,31 +109,44 @@ class PairScannerActivity : Activity() {
         camera.visibility=View.INVISIBLE
         cancel.visibility=View.INVISIBLE
         hint.text=""
-        MintDialogBuilder(this).setTitle(R.string.sync_cloud)
-            .setMessage(getString(R.string.sync_share)+"\n\n"+invitation.origin)
-            .setOnCancelListener { finish() }
-            .setNegativeButton(R.string.cancel) { _,_-> finish() }
-            .setPositiveButton(R.string.sync_enable) { _,_-> connect(invitation) }.show()
-    }
-    private fun connect(invitation:PairInvitation) {
-        hint.setText(R.string.sync_connecting)
-        val app=applicationContext
-        thread(name="pair-by-qr") {
-            val message=try {
-                val profile=readCredential { invitation.claim() }
-                if(isFinishing || isDestroyed) return@thread
-                when {
-                    profile==null -> R.string.sync_scan_failed
-                    readCredential { PlanSync.pair(app,profile,invitation.origin) }==null -> R.string.task_file_error
-                    else -> R.string.sync_paired
-                }
-            } catch(_:ExpiredInvitation) { R.string.sync_expired_qr }
-              catch(_:JSONException) { R.string.sync_scan_failed }
-            runOnUiThread { if(!isDestroyed && !isFinishing) done(message) }
+        confirmInvitation(invitation, { finish() }) {
+            hint.setText(R.string.sync_connecting)
         }
     }
     private fun done(message:Int) {
         Toast.makeText(this,message,Toast.LENGTH_LONG).show()
         finish()
     }
+}
+
+internal fun Activity.confirmInvitation(invitation:PairInvitation,onClose:()->Unit,onStart:()->Unit) {
+    val app=applicationContext
+    MintDialogBuilder(this).setTitle(R.string.sync_cloud)
+        .setMessage(getString(R.string.sync_share)+"\n\n"+invitation.origin)
+        .setOnCancelListener { onClose() }
+        .setNegativeButton(R.string.cancel) { _,_-> onClose() }
+        .setPositiveButton(R.string.sync_enable) { _,_->
+            onStart()
+            thread(name="pair-device") {
+                val message=try {
+                    if(Settings(app).paired) R.string.sync_already_paired
+                    else {
+                        val profile=readCredential { invitation.claim() }
+                        if(profile==null) R.string.sync_scan_failed
+                        else when(readCredential { PlanSync.join(app,profile,invitation.origin) }) {
+                            true -> R.string.sync_paired
+                            false -> R.string.sync_already_paired
+                            null -> R.string.task_file_error
+                        }
+                    }
+                } catch(_:ExpiredInvitation) { R.string.sync_expired_qr }
+                  catch(_:JSONException) { R.string.sync_scan_failed }
+                runOnUiThread {
+                    if(!isDestroyed && !isFinishing) {
+                        Toast.makeText(this,message,Toast.LENGTH_LONG).show()
+                        onClose()
+                    }
+                }
+            }
+        }.show()
 }

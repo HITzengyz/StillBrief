@@ -100,6 +100,7 @@ def mac(temp, arch):
     info.pop('ElectronAsarIntegrity',None)
     info.update(CFBundleDisplayName='StillBrief',CFBundleName='StillBrief',CFBundleExecutable='StillBrief',
                 CFBundleIdentifier='com.focusinbox.stillbrief', CFBundleShortVersionString=VERSION,CFBundleVersion=VERSION,
+                CFBundleURLTypes=[dict(CFBundleURLName='StillBrief Pair',CFBundleURLSchemes=['stillbrief'])],
                 LSApplicationCategoryType='public.app-category.productivity')
     plist.write_bytes(plistlib.dumps(info))
     shutil.copy(temp/'icon.icns',res/info['CFBundleIconFile'])

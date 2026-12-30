@@ -4,7 +4,7 @@
 
 Optional sync sends scheduled blocks for all dates, including project names, titles, identifiers and times, to your own server. It stores plans in SQLite. Running the optional OSS backup script also copies plan snapshots to your chosen bucket. The pairing file grants read and write access. The app encrypts the imported credentials. Disconnecting keeps both copies.
 
-The app requests camera access only when scanning a pairing code. Frames are decoded locally and are never saved or uploaded. After you confirm the address, StillBrief exchanges the one-time code for credentials with your sync server.
+The app requests camera access only when scanning a pairing code. Frames are decoded locally and are never saved or uploaded. Copying a link puts the server address, one-time code and optional certificate fingerprint on your clipboard. Pairing reads the clipboard only when you select Paste pairing link. After you confirm the address, the new device exchanges the code for credentials with your server. The QR code and link share one invitation valid for 10 minutes.
 
 Desktop focus linking is on by default after pairing. The server stores a session identifier, timer state, interval, time reference, last contact and acknowledgement. You can disable linking in Settings. Desktop time logs and unscheduled tasks stay local. The desktop app uses system encryption for its pairing credentials.
 
