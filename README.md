@@ -1,6 +1,41 @@
-# 息间 × 时序 · Android 2.17.1
+# 息间 · StillBrief
 
-这份合并版用原来的息间签名安装。装过息间的手机直接覆盖升级，原有通知规则和专注设置继续用。
+**把通知交给 AI 先过一遍，你只管安心做手头的事。**
+
+写代码、看论文或者赶进度的时候，手机放在一旁其实挺折磨人的——倒不是真有什么十万火急的事，就是怕万一漏了哪条重要消息。结果往往是：拿起来看一眼通知，顺手点进群聊或刷了两下信息流，半小时就这么没了。
+
+做 **息间（StillBrief）** 的初衷很简单：**让手机照常收消息，但先别吵我。每隔一段时间，让 AI 帮我把攒下的通知快速过一遍。** 有值得查看的消息，整理成摘要提醒我；如果全是群聊水群、促销推送和系统提示，那就什么都别发，让我继续安静待着。
+
+[Android 2.17.1](https://github.com/HITzengyz/StillBrief/releases/tag/v2.17.1) · [Windows 和 macOS](https://github.com/HITzengyz/StillBrief/releases/tag/desktop-v1.0.0) · [手机上手指南](#上手指南) · [自部署同步服务](sync-server/README.md) · [English](README.en.md)
+
+只想用原来的通知筛选和番茄钟，也可以下载[独立版息间](https://github.com/HITzengyz/StillBrief/releases/tag/v2.13.1)。
+
+## 先在电脑上排一天
+
+在左边拖出一段计划。原定 9 点读论文，9 点 15 分才坐下来，点「开始这件事」，右边就从 9 点 15 分开始记。到了晚上，两栏一对照，就知道今天的时间花在哪儿了。
+
+![桌面日视图，左侧为计划，右侧为实际用时，使用示例数据](docs/images/desktop-day.png)
+
+临时要把周三的组会挪到周五，切到[周视图](docs/images/desktop-week.png)，直接把它拖过去。还没想好哪天做的事，先放在左边的「待安排」。
+
+[桌面版安装和快捷键](desktop/README.md) · [桌面源码](desktop/) · [安卓源码](app/)
+
+## 手机和电脑怎么同步
+
+手机和电脑都可以单独用。想让两边的计划随时对得上，就在自己的服务器上跑一份[同步服务](sync-server/)。一份服务对应一份个人日程。客户端从你导入的配对文件里读取地址和访问令牌。
+
+1. 在服务器上下载[同步服务包](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.0.0/StillBrief-Sync-2.17.1.zip)，或克隆仓库进入 `sync-server/`。首次运行 `cp .env.example .env`，从下表选一种方式启动。
+2. 私下取回服务自动生成的 `data/StillBrief-pair.json`。有域名时，也可以用 `data/token` 登录网页，点「手机配对」下载。
+3. 电脑点 **设置 → 导入配对文件**。安卓点 **设置 → 日历与多端同步 → 导入服务器配对文件**，选同一份文件，确认地址后点 **开始同步**。
+
+| 你的服务器 | 在 `.env` 里填什么 | 启动命令 |
+| --- | --- | --- |
+| [域名，带网页](sync-server/README.md#有域名) | `PLAN_DOMAIN` 填域名，80 和 443 需空闲 | `docker compose up -d` |
+| [只有公网 IPv4](sync-server/README.md#只有公网-ipv4) | `STILLBRIEF_IP` 填公网 IPv4，放行 `STILLBRIEF_PORT`，默认 8443 | `docker compose -f compose.ip.yaml up -d` |
+
+以上命令需要 Docker Compose v2。也可以用[已有反向代理](sync-server/README.md#已有反向代理)或 [systemd](sync-server/README.md#不用-docker)。[完整教程](sync-server/README.md)里有配对验证、冲突处理、备份和换服务器的方法。
+
+试着在电脑排一段 14:00 的组会，手机改到 14:30，再回到电脑检查时间。计划可以双向编辑，专注默认由电脑控制手机。只想同步日程，关掉桌面设置里的 **专注联动**。实际用时、回顾、待办和通知都留在各自设备上。
 
 ## 让系统日历也能看到计划
 
@@ -40,17 +75,7 @@
   <img src="docs/images/shixu-settings.png" width="236" alt="设置里的专注跟随任务和时序备份">
 </p>
 
-## 息间的通知筛选
-
-**把通知交给 AI 先过一遍，你只管安心做手头的事。**
-
-写代码、看论文或者赶进度的时候，手机放在一旁其实挺折磨人的——倒不是真有什么十万火急的事，就是怕万一漏了哪条重要消息。结果往往是：拿起来看一眼通知，顺手点进群聊或刷了两下信息流，半小时就这么没了。
-
-做 **息间（StillBrief）** 的初衷很简单：**让手机照常收消息，但先别吵我。每隔一段时间，让 AI 帮我把攒下的通知快速过一遍。** 有值得查看的消息，整理成摘要提醒我；如果全是群聊水群、促销推送和系统提示，那就什么都别发，让我继续安静待着。
-
-[下载 Android 2.17.1](https://github.com/HITzengyz/StillBrief/releases/tag/v2.17.1) · [独立版息间](https://github.com/HITzengyz/StillBrief/releases/tag/v2.13.1) · [上手指南](#上手指南) · [English](README.en.md)
-
-## 它是怎么帮我找回注意力的？
+## 手机怎么筛选通知
 
 你不需要改变原有的聊天习惯。微信、QQ、短信、邮件和未接来电，只要在专注期间进了安卓通知栏，息间就能在后台默默收集：
 
@@ -116,7 +141,7 @@
 
 ## 上手指南
 
-将 `StillBrief-Shixu-2.17.1.apk` 装到 Android 8.0 或更新的手机上。第一次打开，首页会带你完成三步。点 × 可以跳过，之后随时能在**设置**里接着配。
+从 [Android 发布页](https://github.com/HITzengyz/StillBrief/releases/tag/v2.17.1) 下载合并版，将 `StillBrief-Shixu-2.17.1.apk` 装到 Android 8.0 或更新的手机上。第一次打开，首页会带你完成三步。点 × 可以跳过，之后随时能在**设置**里接着配。
 
 ### 第一步，让息间读到通知
 

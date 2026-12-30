@@ -1,0 +1,30 @@
+[Unit]
+Description=StillBrief personal sync (HTTPS, IPv4)
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=stillbrief
+StateDirectoryMode=0700
+WorkingDirectory=/opt/stillbrief
+EnvironmentFile=/etc/stillbrief.env
+ExecStart=/usr/bin/python3 -B -s serve.py --ip ${STILLBRIEF_IP} --port ${STILLBRIEF_PORT} --data /var/lib/stillbrief
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+MemoryMax=96M
+TasksMax=28
+CPUQuota=25%
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectHome=true
+ProtectSystem=strict
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+
+[Install]
+WantedBy=multi-user.target

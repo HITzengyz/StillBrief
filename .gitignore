@@ -9,3 +9,29 @@
 .env.*
 /.kotlin/
 /.signing/
+
+# Local sync configuration, pairing credentials and schedule storage
+!/sync-server/.env.example
+StillBrief-pair*.json
+*.pem
+*.key
+*.p12
+*.sqlite3*
+pair.bin
+schedule.json
+/sync-server/data/
+/sync-server/plans-export/
+/sync-server/token
+/sync-server/ip
+/sync-server/.token.tmp
+/sync-server/.pair.tmp
+/sync-server/*.tar.gz
+/sync-server/*.zip
+__pycache__/
+*.pyc
+
+# Desktop development and packaging
+/desktop/cache/
+/desktop/dist/
+/desktop/node_modules/
+/desktop/app/node_modules/

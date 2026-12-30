@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>息间 · 计划</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<header><div class="brand">息间 <small>StillBrief</small></div>
+  <nav hidden id="menu"><button id="refresh">同步</button><button id="pair">手机配对</button><button id="exit">退出</button></nav>
+</header>
+<main>
+  <section id="login">
+    <h1>打开我的计划</h1>
+    <p>输入服务端生成的访问令牌，或选择配对文件。</p>
+    <form id="auth"><input id="token" type="password" placeholder="访问令牌" autocomplete="off" required><button class="primary">进入</button></form>
+    <label class="file">选择 StillBrief-pair.json<input type="file" id="file" accept=".json" hidden></label>
+  </section>
+  <p id="message" role="status"></p>
+  <section id="planner" hidden>
+    <div class="datebar"><button id="prev" aria-label="前一天">‹</button><input type="date" id="day" aria-label="日期"><button id="next" aria-label="后一天">›</button><button id="today">今天</button></div>
+    <h1 id="title"></h1><p id="total"></p>
+    <section id="conflict" hidden><h3>这一天在另一端也改过了</h3>
+      <p>服务器上的计划</p><div id="other"></div>
+      <button id="accept">使用服务器版本</button><button id="mine">保留当前整天的计划</button>
+    </section>
+    <div class="columns">
+      <section><div id="list"></div><button id="add">＋ 添加时段</button></section>
+      <form id="editor">
+        <h2 id="heading">新的时段</h2>
+        <label>安排<input id="name" maxlength="64" placeholder="例如，修改论文第四章"></label>
+        <label>项目<select id="project"></select></label>
+        <div class="times">
+          <label>开始<input id="start" required pattern="([01][0-9]|2[0-3]):[0-5][0-9]" placeholder="09:00"></label>
+          <label>结束<input id="end" required pattern="([01][0-9]|2[0-3]):[0-5][0-9]|24:00" placeholder="10:00"></label>
+        </div>
+        <p id="error" role="alert"></p>
+        <div class="actions"><button id="remove" type="button" hidden>删除</button><button class="primary" id="save">保存计划</button></div>
+      </form>
+    </div>
+    <footer>北京时间 · 这里只编辑计划，实际用时留在记录它的设备上。</footer>
+  </section>
+</main>
+</body></html>

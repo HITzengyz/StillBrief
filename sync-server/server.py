@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""Single-person StillBrief plan sync. No external Python dependencies."""
+import argparse
+import datetime as dt
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import ssl
+import subprocess
+import tempfile
+import threading
+import time
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+BASE = Path(__file__).resolve().parent
+ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "application/javascript"),
+          "/style.css": ("style.css", "text/css")}
+
+
+def valid_name(value, length):
+    return isinstance(value, str) and len(value.encode('utf-16-le')) <= length * 2 and not any(ord(c) < 32 for c in value)
+
+
+def validate(payload):
+    if not isinstance(payload, dict) or set(payload) != {'date', 'base', 'slots'}:
+        raise ValueError()
+    day, base, slots = payload['date'], payload['base'], payload['slots']
+    if not isinstance(day, str) or dt.date.fromisoformat(day).isoformat() != day or not isinstance(base, str) or (base and not ID.fullmatch(base)):
+        raise ValueError()
+    if not isinstance(slots, list) or len(slots) > 96:
+        raise ValueError()
+    previous, ids = 0, set()
+    for s in slots:
+        if not isinstance(s, dict) or set(s) != {'id', 'from', 'until', 'project', 'title', 'name'}:
+            raise ValueError()
+        for key in ('id', 'project'):
+            if not isinstance(s[key], str) or not ID.fullmatch(s[key]) or s[key] in (
+                    '__proto__', 'prototype', 'constructor', 'toString', 'valueOf', 'hasOwnProperty',
+                    'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString'):
+                raise ValueError()
+        if s['id'] in ids or not valid_name(s['title'], 64) or not valid_name(s['name'], 18) or not s['name'].strip():
+            raise ValueError()
+        if type(s['from']) is not int or type(s['until']) is not int or not previous <= s['from'] < s['until'] <= 1440:
+            raise ValueError()
+        ids.add(s['id'])
+        previous = s['until']
+    return day, base, slots
+
+
+class Plans:
+    def __init__(self, folder):
+        self.changed = threading.Condition()
+        self.path = folder / 'plans.sqlite3'
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS plans(day TEXT PRIMARY KEY, rev TEXT NOT NULL, slots TEXT NOT NULL)")
+
+            db.execute("CREATE TABLE IF NOT EXISTS focus(id INTEGER PRIMARY KEY, payload TEXT NOT NULL, seen INTEGER NOT NULL)")
+
+    def focus(self, payload=None, tag=None):
+        # One active desktop per personal server. No task names or notification content.
+        with self.changed:
+            def read():
+                with closing(sqlite3.connect(self.path)) as db:
+                    row = db.execute("SELECT payload,seen FROM focus WHERE id=1").fetchone()
+                if not row:
+                    return dict(rev='', session='', state='stopped', ack='')
+                current = json.loads(row[0])
+                if current['state'] != 'stopped' and time.time() - row[1] > 300:
+                    current.update(state='stopped', rev='expired_' + current['rev'], ack='')
+                    save(current)
+                return current
+
+            def save(value):
+                with closing(sqlite3.connect(self.path)) as db, db:
+                    db.execute("INSERT OR REPLACE INTO focus VALUES(1,?,?)", (json.dumps(value), int(time.time())))
+                self.changed.notify_all()
+
+            current = read()
+            if payload is None:
+                if tag and tag == '"' + current['rev'] + '"':
+                    self.changed.wait(24)
+                    current = read()
+                    if tag == '"' + current['rev'] + '"':
+                        return 304, current
+                return 200, current
+            if not isinstance(payload, dict) or not isinstance(payload.get('base'), str):
+                raise ValueError()
+            if payload['base'] != current['rev']:
+                return 409, current
+            if set(payload) == {'base', 'ack'} and current['rev'] and payload['ack'] in ('applied', 'busy', 'disabled'):
+                # A phone must not extend the desktop lease.
+                current['ack'] = payload['ack']
+                with closing(sqlite3.connect(self.path)) as db, db:
+                    db.execute("UPDATE focus SET payload=? WHERE id=1", (json.dumps(current),))
+                return 200, current
+            if set(payload) != {'base', 'session', 'state', 'minutes', 'edge'}:
+                raise ValueError()
+            session, state = payload['session'], payload['state']
+            minutes, edge = payload['minutes'], payload['edge']
+            if (not isinstance(session, str) or not ID.fullmatch(session) or
+                    state not in ('running', 'paused', 'stopped') or
+                    type(minutes) is not int or not 1 <= minutes <= 180 or
+                    type(edge) is not int or not 0 <= edge < 10**13):
+                raise ValueError()
+            if current['state'] != 'stopped' and current['session'] != session:
+                return 409, current
+            next_state = dict(session=session, state=state, minutes=minutes, edge=edge)
+            if all(current.get(k) == v for k, v in next_state.items()):
+                with closing(sqlite3.connect(self.path)) as db, db:
+                    db.execute("UPDATE focus SET seen=? WHERE id=1", (int(time.time()),))
+                return 200, current
+            next_state.update(rev=secrets.token_hex(16), ack='')
+            save(next_state)
+            return 200, next_state
+
+    def snapshot(self):
+        return self.read_since(None)[1]
+
+    def read_since(self, previous):
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("BEGIN")
+            digest = hashlib.sha256()
+            for day, rev in db.execute("SELECT day,rev FROM plans ORDER BY day"):
+                digest.update((day+rev).encode())
+            tag = '"' + digest.hexdigest() + '"'
+            if previous == tag:
+                return tag, None
+            return tag, {'days': {d: {'rev': r, 'slots': json.loads(s)}
+                                  for d, r, s in db.execute("SELECT day,rev,slots FROM plans ORDER BY day")}}
+
+    def commit(self, payload):
+        day, base, slots = validate(payload)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT rev,slots FROM plans WHERE day=?", (day,)).fetchone()
+            rev, old = (row[0], json.loads(row[1])) if row else ('', [])
+            if old == slots:
+                return 200, {'rev': rev, 'slots': old}
+            if rev != base:
+                return 409, {'rev': rev, 'slots': old}
+            # Keep empty days as tombstones, so an offline device can't revive a deleted schedule.
+            rev = secrets.token_hex(16)
+            db.execute("INSERT OR REPLACE INTO plans VALUES(?,?,?)", (day, rev, json.dumps(slots, ensure_ascii=False)))
+            return 200, {'rev': rev, 'slots': slots}
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 15
+
+    def log_message(self, *args):
+        pass  # No request lines, query strings, or authentication material in the log.
+
+    def reply(self, status, data, mime="application/json", tag=None):
+        body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', mime + '; charset=utf-8')
+        if status != 304:
+            self.send_header('Content-Length', str(len(body)))
+        if tag is not None:
+            self.send_header('ETag', tag)
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def authorized(self):
+        supplied = self.headers.get('Authorization', '').encode()
+        if hmac.compare_digest(supplied, self.server.auth):
+            return True
+        self.reply(401, {'error': 'unauthorized'})
+        return False
+
+    def do_GET(self):
+        if self.path in ASSETS:
+            name, mime = ASSETS[self.path]
+            self.reply(200, (BASE / name).read_bytes(), mime)
+        elif self.path == '/api/pair':
+            if self.authorized():
+                self.reply(200, self.server.profile)
+        elif self.path == '/api/focus':
+            if self.authorized():
+                try:
+                    status, data = self.server.plans.focus(tag=self.headers.get('If-None-Match'))
+                except sqlite3.Error:
+                    return self.reply(503, {'error': 'storage'})
+                try:
+                    self.reply(status, b"" if status == 304 else data, tag='"' + data['rev'] + '"')
+                except (BrokenPipeError, ConnectionResetError):
+                    # The phone closed the pending long poll when the listener stopped.
+                    self.close_connection = True
+        elif self.path == '/api/plans':
+            if self.authorized():
+                try:
+                    tag, data = self.server.plans.read_since(self.headers.get("If-None-Match"))
+                except sqlite3.Error:
+                    return self.reply(503, {'error': 'storage'})
+                self.reply(304 if data is None else 200, b"" if data is None else data, tag=tag)
+        else:
+            self.reply(404, {})
+
+    def do_POST(self):
+        if self.path not in ('/api/plans', '/api/focus'):
+            return self.reply(404, {})
+        if not self.authorized():
+            return
+        try:
+            size = int(self.headers.get('Content-Length', '0'))
+            if not 0 < size <= 131072 or self.headers.get_content_type() != 'application/json':
+                return self.reply(400, {'error': 'payload'})
+            payload = json.loads(self.rfile.read(size))
+            if self.path == '/api/focus':
+                if not isinstance(payload, dict):
+                    raise ValueError()
+                result = self.server.plans.focus(payload)
+            else:
+                result = self.server.plans.commit(payload)
+        except (ValueError, TypeError, RecursionError, OverflowError):
+            return self.reply(400, {'error': 'invalid'})
+        except sqlite3.Error:
+            return self.reply(503, {'error': 'storage'})
+        self.reply(*result)
+
+
+def access_token(root, rotate=False):
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path = root / 'token'
+    if not rotate and not path.exists() and (root / 'plans.sqlite3').exists():
+        raise SystemExit('Missing token for existing database. Restore it or explicitly rotate it.')
+    if rotate or not path.exists():
+        tmp = root / '.token.tmp'
+        tmp.write_text(secrets.token_urlsafe(32))
+        tmp.replace(path)
+    token = path.read_text().strip()
+    if not re.fullmatch('[a-zA-Z0-9_-]{40,64}', token):
+        raise SystemExit('Invalid token file')
+    return token
+
+
+def write_pair(root, profile):
+    tmp = root / '.pair.tmp'
+    tmp.write_text(json.dumps(profile))
+    path = root / 'StillBrief-pair.json'
+    tmp.replace(path)
+    return path
+
+
+def make_server(host, port, plans, token):
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.plans = plans
+    server.profile = {}
+    server.auth = ('Bearer ' + token).encode()
+    return server
+
+
+def certificate(folder, address):
+    ip = str(ipaddress.IPv4Address(address))
+    cert, key = folder / "local.pem", folder / "key.pem"
+    if not cert.exists() or not key.exists() or (folder / "ip").read_text() != ip:
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            conf = Path(tmp) / "openssl.cnf"
+            conf.write_text("[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=ext\n[dn]\nCN=StillBrief\n"
+                            "[ext]\nsubjectAltName=IP:" + ip + "\nbasicConstraints=critical,CA:FALSE\n"
+                            "keyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n")
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "365",
+                            "-config", str(conf), "-keyout", str(Path(tmp)/'key'), "-out", str(Path(tmp)/'cert')],
+                           stderr=subprocess.PIPE, check=True)
+            (Path(tmp)/'key').replace(key)
+            (Path(tmp)/'cert').replace(cert)
+            (folder/'ip').write_text(ip)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(cert, key)
+    return ctx, cert.read_text()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--data', type=Path, default=Path.home()/'.stillbrief-sync')
+    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--container', action='store_true', help='Listen on the private Compose network')
+    parser.add_argument('--tls-port', type=int, default=8766)
+    parser.add_argument("--export", type=Path, help="Export per-day JSON files for private backups, then exit")
+    parser.add_argument('--rotate-token', action='store_true')
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--lan', metavar='IP')
+    group.add_argument('--origin', help='External HTTPS origin, with a reverse proxy to the loopback port')
+    opts = parser.parse_args()
+    os.umask(0o077)
+    root = opts.data.expanduser().resolve()
+    if opts.export:
+        if not (root / "plans.sqlite3").is_file():
+            parser.error("No database at --data")
+        days = Plans(root).snapshot()['days']
+        opts.export.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for day, content in days.items():
+            dest = opts.export / (day + ".json")
+            tmp = dest.with_suffix(".tmp")
+            tmp.write_text(json.dumps(content, indent=2, ensure_ascii=False), encoding='utf-8')
+            tmp.replace(dest)
+        print("已导出计划天数", len(days))
+        return
+    token = access_token(root, opts.rotate_token)
+    plans = Plans(root)
+    if opts.container and not opts.origin:
+        parser.error("The container requires --origin")
+    server = make_server("0.0.0.0" if opts.container else "127.0.0.1", opts.port, plans, token)
+    # Expose only the configured address, never derive it from a request Host header.
+    server.profile = profile = {"token": token}
+    url = 'http://127.0.0.1:' + str(server.server_port)
+    if opts.lan:
+        ip = opts.lan
+        ctx, pem = certificate(root, ip)
+        tls = make_server(ip, opts.tls_port, plans, token)
+        tls.socket = ctx.wrap_socket(tls.socket, server_side=True)
+        profile.update(url='https://'+ip+':'+str(tls.server_port), certificate=pem)
+        tls.profile = profile
+        threading.Thread(target=tls.serve_forever, daemon=True).start()
+    elif opts.origin:
+        address = urlsplit(opts.origin)
+        if (address.scheme != 'https' or not address.hostname or address.username is not None or address.password is not None
+                or address.query or address.fragment or address.path not in ('', '/') or not 1 <= (address.port or 443) <= 65535):
+            parser.error("Use an HTTPS origin without a path")
+        profile['url']=opts.origin.rstrip('/')
+    if 'url' in profile:
+        pairing = write_pair(root, profile)
+        print("手机配对文件（仅限本人）", pairing, flush=True)
+    print("电脑编辑页", opts.origin or url, "\n访问令牌文件", root / "token", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        if opts.lan:
+            tls.shutdown()
+            tls.server_close()
+
+
+if __name__ == '__main__':
+    main()

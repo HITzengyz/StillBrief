@@ -1,0 +1,25 @@
+services:
+  plans:
+    image: python:3.12-slim
+    working_dir: /app
+    command:
+      - python
+      - -B
+      - -u
+      - serve.py
+      - --ip
+      - "${STILLBRIEF_IP:?Set STILLBRIEF_IP in .env}"
+      - --port
+      - "${STILLBRIEF_PORT:-8443}"
+      - --data
+      - /data
+    volumes:
+      - ./server.py:/app/server.py:ro
+      - ./serve.py:/app/serve.py:ro
+      - ./data:/data
+    ports:
+      - "${STILLBRIEF_PORT:-8443}:${STILLBRIEF_PORT:-8443}"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

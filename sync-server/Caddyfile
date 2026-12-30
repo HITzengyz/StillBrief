@@ -1,0 +1,3 @@
+{$PLAN_DOMAIN} {
+    reverse_proxy plans:8765
+}

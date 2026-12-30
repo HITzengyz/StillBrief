@@ -1,6 +1,35 @@
-# StillBrief × Shixu · Android 2.17.1
+# StillBrief · 息间
 
-Install this build over the signed StillBrief app to keep your notification rules and focus settings.
+**Let AI triage your notifications, so you can actually stay in flow.**
+
+When we're deep in code, reading a paper, or trying to finish a draft, we rarely check our phones because something urgent actually happened. We check *just in case*. And we all know how that ends: one glance at the lock screen turns into opening an app, scrolling a feed, and losing twenty minutes of focus.
+
+**StillBrief** acts as a quiet buffer between your phone and your attention. **Your phone keeps catching notifications during focus sessions, AI reviews them in batches at an interval you set, and you get pinged when there's something worth checking.** If it's all noise, your phone stays silent.
+
+[Android 2.17.1](https://github.com/HITzengyz/StillBrief/releases/tag/v2.17.1) · [Windows and macOS](https://github.com/HITzengyz/StillBrief/releases/tag/desktop-v1.0.0) · [Android quick start](#quick-start) · [Self-hosting](#self-hosting) · [中文](README.md)
+
+[Standalone Android app](https://github.com/HITzengyz/StillBrief/releases/tag/v2.13.1) for focus and notifications only.
+
+## Plan and track your day
+
+Drag across the left column to plan a block of work. Start the timer when you actually sit down. The right column shows how it went. In [Week view](docs/images/desktop-week.png) you can drag a block to another day. The [desktop app](desktop/) and web editor currently use Chinese labels and Beijing time.
+
+![Planned and actual time in the desktop app, using sample entries](docs/images/desktop-day.png)
+
+## Self-hosting
+
+Both apps work locally. To share plans, run one [sync service](sync-server/) per person. Download and extract the [server bundle](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.0.0/StillBrief-Sync-2.17.1.zip) or use `sync-server/` in this repository. With Docker Compose v2 installed, run `cp .env.example .env` once in the service directory. Choose one setup.
+
+| Setup | Edit `.env` | Start |
+| --- | --- | --- |
+| Domain and web editor | Point your domain to the server and set `PLAN_DOMAIN` to the hostname. Free TCP ports 80 and 443. | `docker compose up -d` |
+| Public IPv4, native clients only | Set `STILLBRIEF_IP` to your public IPv4 address and allow TCP `STILLBRIEF_PORT` (default 8443). | `docker compose -f compose.ip.yaml up -d` |
+
+Transfer `data/StillBrief-pair.json` privately to your devices. This file grants read and write access. With a domain you can also sign in at your HTTPS address using `data/token` and download the file via **手机配对**.
+
+On desktop, select **设置 → 导入配对文件**. On Android 2.17.0 or later, open **Settings → Calendar and sync → Import server pairing file**, check the address and tap **Start sync**. Schedule a meeting on the computer, move it on your phone, then check the updated time on the computer. If both devices changed the same day, choose which day's plan to keep.
+
+Plans sync in both directions. Desktop focus sessions control the phone by default. Disable **专注联动** on desktop for plans alone. Local time logs, reviews, unscheduled tasks and notification contents stay on each device. For migration, stop the service and back up the entire `data/` directory and `.env`. Reimport the generated pairing file if your endpoint, token or pinned certificate changes. See the [deployment guide in Chinese](sync-server/README.md) for systemd, reverse proxy setup and backups.
 
 ## Android calendar
 
@@ -35,16 +64,6 @@ To run checks only while working on a task, turn on **Settings → Focus and bac
   <img src="docs/images/shixu-focus.png" width="236" alt="Focus and task timers side by side">
   <img src="docs/images/shixu-settings.png" width="236" alt="Link focus to tasks and import Shixu records">
 </p>
-
-## Notification filtering
-
-**Let AI triage your notifications, so you can actually stay in flow.**
-
-When we're deep in code, reading a paper, or trying to finish a draft, we rarely check our phones because something urgent actually happened. We check *just in case*. And we all know how that ends: one glance at the lock screen turns into opening an app, scrolling a feed, and losing twenty minutes of focus.
-
-**StillBrief** acts as a quiet buffer between your phone and your attention. **Your phone keeps catching notifications during focus sessions, AI reviews them in batches at an interval you set, and you get pinged when there's something worth checking.** If it's all noise, your phone stays silent.
-
-[Download Android 2.17.1](https://github.com/HITzengyz/StillBrief/releases/tag/v2.17.1) · [Standalone StillBrief](https://github.com/HITzengyz/StillBrief/releases/tag/v2.13.1) · [Quick start](#quick-start) · [中文](README.md)
 
 ## How it works in practice
 
@@ -112,7 +131,7 @@ Plug in your own OpenAI, Anthropic, or DeepSeek API key. Requests go straight to
 
 ## Quick start
 
-Install `StillBrief-Shixu-2.17.1.apk` on Android 8.0 or later. The Focus screen walks you through three steps on first launch. Tap × to skip and pick up later in **Settings**.
+Install [StillBrief-Shixu-2.17.1.apk](https://github.com/HITzengyz/StillBrief/releases/tag/v2.17.1) on Android 8.0 or later. The Focus screen walks you through three steps on first launch. Tap × to skip and pick up later in **Settings**.
 
 To switch to English, look for **语言 / Language** under **通用** near the bottom of Settings. The screenshots here show the Chinese interface.
 

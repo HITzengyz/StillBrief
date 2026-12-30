@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>息间 · StillBrief</title>
+<link rel="stylesheet" href="./style.css">
+<script src="./book.js" defer></script>
+<script src="./ui.js" defer></script>
+</head><body>
+<div id="sbdesk26">
+<div class="frame">
+  <aside aria-label="日期与待安排">
+    <div class="brand">
+      <svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#3566de"/><path d="M7 18a8 8 0 1 1 14 0" fill="none" stroke="#fcfcff" stroke-width="2.5" stroke-linecap="round"/><path d="M14 15l4-5" stroke="#fcfcff" stroke-width="2.4" stroke-linecap="round"/><circle cx="14" cy="15" r="2" fill="#fcfcff"/><path d="M11 22h6" stroke="#fcfcff" stroke-width="2.4" stroke-linecap="round"/></svg>
+      息间 <small>StillBrief</small><button class="ic popaside" data-do="side" aria-label="关闭边栏" data-icon="x"></button>
+    </div>
+    <div>
+      <div class="line month between"><span class="monthname"></span><div class="line"><button class="ic" data-do="prevmonth" data-icon="left" aria-label="上个月"></button><button class="ic" data-do="nextmonth" data-icon="right" aria-label="下个月"></button></div></div>
+      <div class="dates"></div>
+    </div>
+    <div><div class="cap">待安排 <span class="queuedcount"></span><div class="spacer"></div><button class="ic" data-do="queue" data-icon="plus" aria-label="添加待安排事项"></button></div><div class="queue"></div></div>
+    <div class="goals">
+      <div class="cap">本周目标</div>
+      <div class="goal"><span>健身</span><span></span></div>
+      <div class="track"><i style="--bar:var(--greenbar)"></i></div>
+      <div class="goal"><span>画画</span><span></span></div>
+      <div class="track"><i style="--bar:var(--purplebar)"></i></div>
+    </div>
+    <button class="sync" data-do="settings"><span data-icon="cloud"></span><span id="sync">本地日程</span><div class="spacer"></div>设置</button>
+  </aside>
+  <div class="main">
+    <div class="top">
+      <button class="ic" aria-label="切换边栏" data-do="side" data-icon="rail"></button>
+      <div class="line"><button class="softbtn" data-do="today">今天</button><button class="ic" data-do="prev" data-icon="left" aria-label="上一页"></button><button class="ic" data-do="next" data-icon="right" aria-label="下一页"></button></div>
+      <h2 class="dayname"></h2><div class="spacer"></div>
+      <div class="switch"><button data-do="day">日</button><button data-do="week">周</button></div>
+      <button class="solid" data-do="add" aria-label="新建计划"><span data-icon="plus"></span><span class="addword">新建</span></button>
+    </div>
+    <div class="chart"></div><div id="message" role="status" hidden></div>
+    <div class="foot" aria-label="专注控制">
+      <span class="focusicon" data-icon="focus"></span>
+      <div class="nowtask"><b class="focusname">自由专注</b><small class="elapsed"></small></div>
+      <div class="spacer"></div>
+      <div class="countlabel"><b>下次检查</b><small></small></div>
+      <span class="time"></span>
+      <button class="ic action" data-do="pause" aria-label="暂停" data-icon="pause"></button>
+      <button class="ic action" data-do="stop" aria-label="结束专注" data-icon="stop"></button>
+      <span class="break"></span>
+      <button class="ic" data-do="compact" aria-label="切换专注小窗" data-icon="mini"></button>
+    </div>
+    <form class="float" hidden>
+      <div class="line between"><strong class="edtitle">编辑计划</strong><button class="ic" type="button" data-do="close" aria-label="关闭" data-icon="x"></button></div>
+      <label>事项<input name="subject" maxlength="64" required autocomplete="off" placeholder="想做点什么"></label>
+      <label>项目<select name="group"></select></label>
+      <label id="length">预计用时（分钟）<input type="number" min="1" max="1440" name="duration"></label>
+      <div class="line" id="times">
+        <label>开始<input type="time" name="begin" required></label>
+        <label>结束<input type="time" name="finish" required></label>
+      </div>
+      <button class="startplan" data-do="start" type="button"><span data-icon="play"></span>开始这件事</button>
+      <div class="err" role="alert"></div>
+      <div class="line buttons"><button type="button" class="remove" data-do="remove">删除</button><div class="spacer"></div><button type="button" class="softbtn" data-do="close">取消</button><button class="solid" data-do="save" type="button">保存</button></div>
+    </form>
+    <dialog class="config">
+      <div class="line between"><strong>设置</strong><button class="ic" data-do="close" aria-label="关闭" data-icon="x"></button></div>
+      <label>外观<select id="theme"><option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+      <label>每轮专注（分钟）<input id="period" type="number" min="1" max="180"></label>
+      <label>侧栏显示本周目标<input type="checkbox" id="goals"></label>
+      <hr>
+      <strong>电脑与手机</strong>
+      <label>专注联动<input type="checkbox" id="link"></label>
+      <p id="help"></p>
+      <div class="line">
+        <button class="solid" data-do="pair">导入配对文件</button>
+        <button class="softbtn" data-do="sync">立即同步</button>
+        <button class="softbtn" data-do="unpair">断开配对</button>
+      </div>
+      <p id="feedback" role="status"></p>
+      <div id="conflicts"></div>
+    </dialog>
+  </div>
+</div>
+</div>
+</body></html>
