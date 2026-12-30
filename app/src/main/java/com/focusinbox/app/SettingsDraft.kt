@@ -9,6 +9,9 @@ internal class SettingsDraft {
     var enableOnSave = false
     var returnTo = 2
     var presetOrigin = 2
+    var reviewDate = java.time.LocalDate.now()
+    var widgetId = 0
+    var widgetShape = WidgetShape.COMPACT
 }
 
 internal class AiEditor(val provider: Provider, val values: Map<Provider,AiConfig>, val expanded: Boolean,

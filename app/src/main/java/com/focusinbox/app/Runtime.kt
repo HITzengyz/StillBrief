@@ -134,7 +134,7 @@ object TimerEngine {
     @Synchronized fun start(c: Context,durationMinutes: Int?=null) {
         val old=Store(c).use { it.timer() }
         val s=Settings(c)
-        val t=Store(c).use { it.startFocus(durationMinutes ?: s.minutes,s.focusMode) }
+        val t=Store(c).use { it.startFocus(durationMinutes ?: s.minutes,s.focusMode,limit=s.focusLimit) }
         if(old.token!=t.token) cancel(c,old.token)
         schedule(c,t); BatchEngine.resume(c); FocusWidgets.refresh(c)
     }
@@ -146,10 +146,15 @@ object TimerEngine {
         schedule(c,t); BatchEngine.resume(c); FocusWidgets.refresh(c)
         return true
     }
-    @Synchronized fun setMode(c: Context,mode: FocusMode) {
-        if(Store(c).use { it.activePreset()==null }) Settings(c).focusMode=mode
-        val old=Store(c).use { it.timer() }
-        val current=Store(c).use { it.changeFocusMode(mode) }
+    @Synchronized fun setMode(c: Context,mode: FocusMode,limit: FocusLimit?=null) {
+        val s=Settings(c)
+        val (old,preset)=Store(c).use { it.timer() to it.activePreset() }
+        if(preset==null) {
+            s.focusMode=mode
+            if(limit!=null) s.focusLimit=limit
+        }
+        val bound=limit ?: if(old.mode!=mode) (preset?.limit ?: s.focusLimit) else null
+        val current=Store(c).use { it.changeFocusMode(mode,limit=bound) }
         if(old.token!=current.token) cancel(c,old.token)
         schedule(c,current); BatchEngine.resume(c); FocusWidgets.refresh(c)
     }
@@ -172,24 +177,28 @@ object TimerEngine {
         schedule(c,Store(c).use { it.timer() }); BatchEngine.resume(c); FocusWidgets.refresh(c)
         return changed!=null
     }
-    @Synchronized fun restore(c: Context,updateWidgets: Boolean=true) {
+    @Synchronized fun restore(c: Context,updateWidgets: Boolean=true,zoneChanged: Boolean=false) {
         val old=Store(c).use { it.timer() }
-        Store(c).use { it.advanceTimer() }
-        val current=Store(c).use { it.timer() }
+        val now=System.currentTimeMillis()
+        val current=Store(c).use { db ->
+            db.advanceTimer(now=now)
+            val next=db.nextSchedule()
+            if(next>0) {
+                if(zoneChanged || next<=now) db.runSchedules(now,zoneChanged) { c.notificationAccess() && FocusWidgets.ready(c,it) }
+                FocusSchedule.arm(c,db.nextSchedule())
+            }
+            db.timer()
+        }
         if(old.token!=current.token) cancel(c,old.token)
         // Pre-2.0 used this one shared timer work name. It is never used for new rounds.
         WorkManager.getInstance(c).cancelUniqueWork("focus-timer")
         schedule(c,current); BatchEngine.resume(c)
-        if(updateWidgets) FocusWidgets.updateAll(c)
+        if(updateWidgets || (old.state=="IDLE" && current.state=="RUNNING")) FocusWidgets.updateAll(c)
     }
     private fun schedule(c: Context,t: Store.Timer) {
-        if(t.state!="RUNNING") return
-        val delay=(t.end-System.currentTimeMillis()).coerceAtLeast(0)
-        val alarm=c.getSystemService(AlarmManager::class.java)
-        try {
-            if(exact(c)) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,t.end,pending(c,t.token))
-            else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,t.end,pending(c,t.token))
-        } catch(_: SecurityException) { alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,t.end,pending(c,t.token)) }
+        if(t.alarmAt<=0) return
+        val delay=(t.alarmAt-System.currentTimeMillis()).coerceAtLeast(0)
+        scheduleWakeup(c,c.getSystemService(AlarmManager::class.java),t.alarmAt,pending(c,t.token))
         // WorkManager toggles its reschedule receiver when its queue goes from empty to nonempty.
         // That package change makes launchers discard the live widget and inflate its initial layout.
         if(TimerBackupJob.schedule(c,t,delay)) return

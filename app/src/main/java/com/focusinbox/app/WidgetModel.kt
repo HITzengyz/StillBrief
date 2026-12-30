@@ -30,7 +30,7 @@ data class WidgetState(
     val timerState: String, val token: Long, val end: Long, val remaining: Long,
     val minutes: Int, val loop: Boolean, val pending: Long, val busy: Boolean,
     val ready: Boolean, val lastState: String="", val preset: FocusPreset?=null,
-    val access: WidgetAccess=WidgetAccess.CONNECTED
+    val access: WidgetAccess=WidgetAccess.CONNECTED,val completed: Long=0,val span: Long=minutes*60_000L
 ) {
     val active get()=timerState=="RUNNING" || timerState=="PAUSED"
     val primary: WidgetAction get()=when {

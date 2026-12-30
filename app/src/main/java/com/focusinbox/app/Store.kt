@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 data class Batch(val id: Long, val state: String, val created: Long, val message: String, val error: String, val ids: String,val target: DeliveryTarget=DeliveryTarget.FEISHU,val roundId: Long=0,val roundStart: Long=0,val roundEnd: Long=0,val mode: FocusMode=FocusMode.SINGLE,val instantKey: String="",val watchNow: Boolean=false)
-class Store(context: Context, databaseName: String = "inbox.db", private val legacyExcluded: Set<String> = Settings(context).excluded,private val targetProvider: ()->DeliveryTarget = { Settings(context).destination }) : SQLiteOpenHelper(context, databaseName, null, 7) {
+class Store(context: Context, databaseName: String = "inbox.db", private val legacyExcluded: Set<String> = Settings(context).excluded,private val targetProvider: ()->DeliveryTarget = { Settings(context).destination }) : SQLiteOpenHelper(context, databaseName, null, 8) {
     companion object {
         private val lock = Any()
         // Active pages refresh on committed changes, without polling the whole history.
@@ -29,6 +29,19 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         createFilters(db)
         createCodeNotifications(db)
         createFocusTools(db)
+        createSessionTools(db)
+    }
+    private fun createSessionTools(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE timer ADD COLUMN maxRounds INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE timer ADD COLUMN stopAt INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE timer ADD COLUMN clipped INTEGER NOT NULL DEFAULT 0")
+        for(table in listOf("presets","active_preset")) {
+            db.execSQL("ALTER TABLE $table ADD COLUMN rounds INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE $table ADD COLUMN untilMinute INTEGER NOT NULL DEFAULT -1")
+            db.execSQL("ALTER TABLE $table ADD COLUMN startMinute INTEGER NOT NULL DEFAULT -1")
+        }
+        db.execSQL("ALTER TABLE presets ADD COLUMN nextStart INTEGER NOT NULL DEFAULT 0")
+        createReviewTables(db)
     }
     private fun createFocusTools(db: SQLiteDatabase) {
         db.execSQL("ALTER TABLE batches ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0")
@@ -49,9 +62,10 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         db.execSQL("CREATE TABLE code_notifications(nkey TEXT PRIMARY KEY,batchId INTEGER NOT NULL)")
     }
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        check(old in 1..6 && new==7) { "Unsupported database migration" }
+        check(old in 1..7 && new==8) { "Unsupported database migration" }
         if(old<6) upgradeToSix(db,old)
-        createFocusTools(db)
+        if(old<7) createFocusTools(db)
+        createSessionTools(db)
     }
     private fun upgradeToSix(db: SQLiteDatabase,old: Int) {
         // Empty rounds are pruned, so older versions cannot reconstruct a session count.
@@ -297,7 +311,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     }
     fun notices(batch: Long): List<Notice> = readNotices("SELECT $columns FROM notices WHERE batch=? ORDER BY id",arrayOf(batch.toString()))
     fun transition(id: Long, from: String, to: String, message: String?=null, error: String="", ids: String?=null): Boolean = synchronized(lock) {
-        val v=ContentValues().apply { put("state",to); put("error",error); message?.let { put("message",it) }; ids?.let { put("ids",it) } }
+        val v=ContentValues().apply { if(to=="DONE") put("deliveredAt",System.currentTimeMillis()); put("state",to); put("error",error); message?.let { put("message",it) }; ids?.let { put("ids",it) } }
         (writableDatabase.update("batches",v,"id=? AND state=?",arrayOf(id.toString(),from))==1).also { if(it) revision++ }
     }
     fun retry(id: Long,target: DeliveryTarget?=null): Boolean = synchronized(lock) {
@@ -317,6 +331,8 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     fun apps(): List<Pair<String,String>> = readableDatabase.rawQuery("SELECT pkg,MAX(app) FROM notices GROUP BY pkg ORDER BY MAX(app)",null).use { c -> buildList { while(c.moveToNext()) add(c.getString(0) to c.getString(1)) } }
     fun prune() = synchronized(lock) {
         val cutoff=System.currentTimeMillis()-30L*24*60*60*1000
+        writableDatabase.execSQL("DELETE FROM focus_spans WHERE endAt>0 AND endAt<?",arrayOf(cutoff))
+        writableDatabase.execSQL("DELETE FROM focus_finishes WHERE lastAt<?",arrayOf(cutoff))
         writableDatabase.execSQL("DELETE FROM meta WHERE name IN ('lastEmptyCheck','listenerGap') AND CAST(value AS INTEGER)<?",arrayOf(cutoff))
         writableDatabase.execSQL("DELETE FROM notices WHERE batch IN (SELECT id FROM batches WHERE state IN ('DONE','EMPTY') AND created<?)",arrayOf(cutoff))
         writableDatabase.execSQL("DELETE FROM batches WHERE state IN ('DONE','EMPTY') AND created<?",arrayOf(cutoff))
@@ -330,12 +346,23 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         val busy=readableDatabase.rawQuery("SELECT 1 FROM batches WHERE state IN ('ANALYZING','RETRY_ANALYZING','SENDING') LIMIT 1",null).use { it.moveToFirst() }
         if(busy) return@synchronized false
         writableDatabase.beginTransaction()
-        try { writableDatabase.execSQL("DELETE FROM meta WHERE name IN ('lastEmptyCheck','listenerGap')"); writableDatabase.execSQL("DELETE FROM watch_hits"); writableDatabase.execSQL("DELETE FROM code_notifications"); writableDatabase.execSQL("DELETE FROM notices"); writableDatabase.execSQL("DELETE FROM latest"); writableDatabase.execSQL("DELETE FROM batches"); writableDatabase.execSQL("DELETE FROM focus_rounds WHERE id<>(SELECT roundId FROM timer WHERE id=1)"); writableDatabase.setTransactionSuccessful() } finally { writableDatabase.endTransaction() }; true
+        try {
+            clearReview(System.currentTimeMillis())
+            writableDatabase.execSQL("DELETE FROM meta WHERE name IN ('lastEmptyCheck','listenerGap')"); writableDatabase.execSQL("DELETE FROM watch_hits"); writableDatabase.execSQL("DELETE FROM code_notifications"); writableDatabase.execSQL("DELETE FROM notices"); writableDatabase.execSQL("DELETE FROM latest"); writableDatabase.execSQL("DELETE FROM batches"); writableDatabase.execSQL("DELETE FROM focus_rounds WHERE id<>(SELECT roundId FROM timer WHERE id=1)"); writableDatabase.setTransactionSuccessful() } finally { writableDatabase.endTransaction() }; true
     }
     data class Timer(val state: String,val end: Long,val remaining: Long,val token: Long,val start: Long=0,val mode: FocusMode=FocusMode.SINGLE,val interval: Long=1500000,val roundId: Long=0,
-        val completedRounds: Long=0,val noteIndex: Int=-1)
-    fun timer(): Timer = readableDatabase.rawQuery("SELECT state,endAt,remaining,token,startAt,mode,intervalMs,roundId,completedRounds,noteIndex FROM timer WHERE id=1",null).use { it.moveToFirst(); Timer(it.getString(0),it.getLong(1),it.getLong(2),it.getLong(3),it.getLong(4),FocusMode.fromStored(it.getString(5)),it.getLong(6),it.getLong(7),it.getLong(8),it.getInt(9)) }
-    private fun writeTimer(t: Timer) { writableDatabase.execSQL("UPDATE timer SET state=?,endAt=?,remaining=?,token=?,startAt=?,mode=?,intervalMs=?,roundId=?,completedRounds=?,noteIndex=? WHERE id=1",arrayOf(t.state,t.end,t.remaining,t.token,t.start,t.mode.name,t.interval,t.roundId,t.completedRounds,t.noteIndex)) }
+        val completedRounds: Long=0,val noteIndex: Int=-1,val maxRounds: Long=0,val stopAt: Long=0,
+        val clipped: Long=0) {
+        val alarmAt get()=when(state) { "RUNNING" -> end; "PAUSED" -> stopAt; else -> 0L }
+        fun due(now: Long)=alarmAt>0 && alarmAt<=now
+        // Preserve any unelapsed portion cut off by the deadline, in case it is later removed.
+        fun withRemaining(now: Long,duration: Long): Timer {
+            val actual=if(stopAt==0L) duration else minOf(duration,(stopAt-now).coerceAtLeast(0))
+            return copy(end=if(state=="RUNNING") now+actual else 0,remaining=actual,clipped=duration-actual)
+        }
+    }
+    fun timer(): Timer = readableDatabase.rawQuery("SELECT state,endAt,remaining,token,startAt,mode,intervalMs,roundId,completedRounds,noteIndex,maxRounds,stopAt,clipped FROM timer WHERE id=1",null).use { it.moveToFirst(); Timer(it.getString(0),it.getLong(1),it.getLong(2),it.getLong(3),it.getLong(4),FocusMode.fromStored(it.getString(5)),it.getLong(6),it.getLong(7),it.getLong(8),it.getInt(9),it.getLong(10),it.getLong(11),it.getLong(12)) }
+    private fun writeTimer(t: Timer) { writableDatabase.execSQL("UPDATE timer SET state=?,endAt=?,remaining=?,token=?,startAt=?,mode=?,intervalMs=?,roundId=?,completedRounds=?,noteIndex=?,maxRounds=?,stopAt=?,clipped=? WHERE id=1",arrayOf(t.state,t.end,t.remaining,t.token,t.start,t.mode.name,t.interval,t.roundId,t.completedRounds,t.noteIndex,t.maxRounds,t.stopAt,t.clipped)) }
     private fun nextToken(t: Timer,now: Long)=maxOf(now,t.token+1)
     // Commit the draw in the same transaction as its timer, including widget and alarm starts.
     private fun nextNote(db: SQLiteDatabase, previous: Int): Int {
@@ -351,15 +378,16 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         val db=writableDatabase; db.beginTransaction()
         try { val result=action(); db.setTransactionSuccessful(); result } finally { db.endTransaction() }
     }
-    fun startFocus(minutes: Int,mode: FocusMode,now: Long=System.currentTimeMillis(),preset: FocusPreset?=null): Timer = transaction {
+    fun startFocus(minutes: Int,mode: FocusMode,now: Long=System.currentTimeMillis(),preset: FocusPreset?=null,limit: FocusLimit=preset?.limit ?: FocusLimit()): Timer = transaction {
         require(preset==null || (preset.minutes==minutes && preset.mode==mode))
         require(minutes in 1..180)
         advanceLocked(now)
         val t=timer()
         if(t.state=="RUNNING" || (preset!=null && t.state=="PAUSED")) return@transaction t
         if(t.state=="PAUSED") {
-            val resumed=t.copy(state="RUNNING",end=now+t.remaining,token=nextToken(t,now))
+            val resumed=t.copy(state="RUNNING",token=nextToken(t,now)).withRemaining(now,t.remaining+t.clipped)
             writableDatabase.execSQL("UPDATE focus_rounds SET endAt=? WHERE id=?",arrayOf(resumed.end,t.roundId))
+            beginSpan(now)
             writeTimer(resumed); return@transaction resumed
         }
         writableDatabase.execSQL("DELETE FROM notices WHERE batch IS NULL")
@@ -367,17 +395,26 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.execSQL("UPDATE watch_hits SET activeKey=NULL WHERE activeKey IS NOT NULL")
         setActivePreset(preset)
         val duration=minutes*60_000L
-        val round=newRound(now,now+duration,mode,duration)
-        val started=Timer("RUNNING",now+duration,duration,nextToken(t,now),now,mode,duration,round,noteIndex=nextNote(writableDatabase,t.noteIndex))
+        val bound=if(mode==FocusMode.LOOP) limit else FocusLimit()
+        val session=Timer("RUNNING",0,duration,nextToken(t,now),now,mode,duration,noteIndex=nextNote(writableDatabase,t.noteIndex),
+            maxRounds=bound.rounds.toLong(),stopAt=bound.deadline(now)).withRemaining(now,duration)
+        val started=session.copy(roundId=newRound(now,session.end,mode,duration))
+        beginSpan(now)
         writeTimer(started); started
     }
     /** Change how this round ends without resetting its clock or moving its notices. */
-    fun changeFocusMode(mode: FocusMode,now: Long=System.currentTimeMillis()): Timer = transaction {
+    fun changeFocusMode(mode: FocusMode,now: Long=System.currentTimeMillis(),limit: FocusLimit?=null): Timer = transaction {
         advanceLocked(now)
         val t=timer()
         if(t.state !in setOf("RUNNING","PAUSED")) return@transaction t
-        val changed=t.copy(mode=mode)
-        writableDatabase.execSQL("UPDATE focus_rounds SET mode=? WHERE id=?",arrayOf(mode.name,t.roundId))
+        if(t.mode==mode && limit==null) return@transaction t
+        val bound=if(mode==FocusMode.LOOP && limit!=null) limit else FocusLimit()
+        val total=if(bound.rounds>0) t.completedRounds+bound.rounds else 0L
+        val duration=(if(t.state=="RUNNING") t.end-now else t.remaining)+t.clipped
+        val next=t.copy(mode=mode,maxRounds=total,stopAt=bound.deadline(now)).withRemaining(now,duration)
+        val changed=if(next.alarmAt!=t.alarmAt) next.copy(token=nextToken(t,now))
+            else if(next.end==t.end && next.clipped==t.clipped) next.copy(remaining=t.remaining) else next
+        writableDatabase.execSQL("UPDATE focus_rounds SET mode=?,endAt=? WHERE id=?",arrayOf(mode.name,changed.end,t.roundId))
         writeTimer(changed); changed
     }
     fun pauseFocus(now: Long=System.currentTimeMillis(),expectedToken: Long?=null): Timer = transaction {
@@ -387,6 +424,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         if(t.state!="RUNNING") return@transaction t
         val paused=t.copy(state="PAUSED",end=0,remaining=(t.end-now).coerceAtLeast(0),token=nextToken(t,now))
         writableDatabase.execSQL("UPDATE focus_rounds SET endAt=0 WHERE id=?",arrayOf(t.roundId))
+        endSpan(now)
         writeTimer(paused); paused
     }
     fun stopFocus(now: Long=System.currentTimeMillis(),expectedToken: Long?=null): Boolean = transaction {
@@ -395,8 +433,9 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         if(expectedToken!=null && t.token!=expectedToken) return@transaction false
         if(t.state !in setOf("RUNNING","PAUSED")) return@transaction false
         closeRound(t,now)
+        endSpan(now)
         setActivePreset(null)
-        writeTimer(t.copy(state="IDLE",end=0,remaining=0,token=nextToken(t,now),roundId=0,start=0))
+        writeTimer(t.copy(state="IDLE",end=0,remaining=0,token=nextToken(t,now),roundId=0,start=0,maxRounds=0,stopAt=0,clipped=0))
         true
     }
     private fun closeRound(t: Timer,end: Long) {
@@ -419,24 +458,35 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     }
     private fun advanceLocked(now: Long): Boolean {
         val t=timer()
-        if(t.state!="RUNNING" || t.end>now) return false
-        closeRound(t,t.end)
-        if(t.mode==FocusMode.SINGLE) {
+        if(!t.due(now)) return false
+        val end=t.alarmAt
+        closeRound(t,end)
+        // A late callback can span several empty intervals. Never count time beyond the true limit.
+        val interval=t.interval.coerceAtLeast(60_000L)
+        val done=t.completedRounds+1
+        val boundary=when {
+            t.mode==FocusMode.SINGLE -> end
+            t.stopAt>0 -> t.stopAt
+            t.maxRounds>0 -> end+(t.maxRounds-done).coerceAtLeast(0)*interval
+            else -> Long.MAX_VALUE
+        }
+        val finished=now>=boundary
+        val skipped=if(finished) (boundary-end+interval-1)/interval else (now-end)/interval
+        val start=if(finished) boundary else end+skipped*interval
+        if(skipped>0) {
+            recordEmpty(start)
+            writableDatabase.delete("focus_watch","expiresAt>0 AND expiresAt<=?",arrayOf(start.toString()))
+        }
+        recordFinishes(end,start,interval,1+skipped)
+        if(finished) {
+            endSpan(boundary)
             setActivePreset(null)
-            writeTimer(t.copy(state="IDLE",end=0,remaining=0,token=nextToken(t,now),start=0,roundId=0,completedRounds=t.completedRounds+1))
+            writeTimer(t.copy(state="IDLE",end=0,remaining=0,token=nextToken(t,now),start=0,roundId=0,
+                completedRounds=done+skipped,maxRounds=0,stopAt=0,clipped=0))
         } else {
-            // All skipped windows are empty: capture and closing share this transaction lock.
-            val interval=t.interval.coerceAtLeast(60_000L)
-            val skipped=(now-t.end)/interval
-            val start=t.end+skipped*interval
-            if(skipped>0) {
-                recordEmpty(start)
-                writableDatabase.delete("focus_watch","expiresAt>0 AND expiresAt<=?",arrayOf(start.toString()))
-            }
-            val end=start+interval
-            val round=newRound(start,end,t.mode,interval)
-            writeTimer(Timer("RUNNING",end,end-now,nextToken(t,now),start,t.mode,interval,round,
-                completedRounds=t.completedRounds+1+skipped,noteIndex=nextNote(writableDatabase,t.noteIndex)))
+            val next=t.copy(start=start,token=nextToken(t,now),completedRounds=done+skipped,
+                noteIndex=nextNote(writableDatabase,t.noteIndex)).withRemaining(now,start+interval-now)
+            writeTimer(next.copy(roundId=newRound(start,next.end,t.mode,interval)))
         }
         return true
     }
@@ -449,7 +499,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         val t=timer()
         if(t.state !in setOf("RUNNING","PAUSED")) return@transaction null
         val duration=minutes*60_000L
-        val next=t.copy(end=if(t.state=="RUNNING") now+duration else 0,remaining=duration,token=nextToken(t,now))
+        val next=t.copy(token=nextToken(t,now)).withRemaining(now,duration)
         writableDatabase.execSQL("UPDATE focus_rounds SET endAt=? WHERE id=?",arrayOf(next.end,t.roundId))
         writeTimer(next); next
     }

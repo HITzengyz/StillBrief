@@ -126,6 +126,8 @@ class FocusSessionStoreTest {
             it.execSQL("DROP TABLE presets")
             it.execSQL("DROP TABLE active_preset")
             it.execSQL("DROP TABLE widget_presets")
+            it.execSQL("DROP TABLE focus_spans")
+            it.execSQL("DROP TABLE focus_finishes")
             it.version=5
         }
         db=Store(context,name,emptySet()) { DeliveryTarget.LOCAL }
@@ -328,7 +330,7 @@ class FocusSessionStoreTest {
             old.version=3
         }
         db=Store(context,name,emptySet()) { DeliveryTarget.LOCAL }
-        assertEquals(7,db.readableDatabase.version); assertEquals("IDLE",db.timer().state); assertTrue(db.timer().token>123)
+        assertEquals(8,db.readableDatabase.version); assertEquals("IDLE",db.timer().state); assertTrue(db.timer().token>123)
         assertEquals(0,count("latest").toInt()); assertEquals(listOf("history"),db.recent().map { it.body })
         assertEquals(DeliveryTarget.LOCAL,db.get(9001)!!.target); assertEquals("summary",db.get(9001)!!.message)
         assertEquals("FAILED",db.get(9002)!!.state); assertEquals("@error:ANALYSIS_INTERRUPTED",db.get(9002)!!.error)

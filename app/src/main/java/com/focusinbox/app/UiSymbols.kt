@@ -91,6 +91,11 @@ object UiSymbols {
                         lines(3f,12f,21f,12f)
                     }
                     "dnd" -> { drawCircle(12f,12f,9f,paint); lines(8f,12f,16f,12f) }
+                    "widgets" -> {
+                        drawRoundRect(3f,3f,21f,10f,2f,2f,paint)
+                        drawRoundRect(3f,14f,10f,21f,2f,2f,paint)
+                        drawRoundRect(14f,14f,21f,21f,2f,2f,paint)
+                    }
                     "pulse" -> lines(2f,12f,7f,12f,10f,4f,14f,20f,17f,12f,22f,12f)
                     "plus" -> { lines(12f,5f,12f,19f); lines(5f,12f,19f,12f) }
                     "back" -> { lines(14f, 5f, 7f, 12f, 14f, 19f); lines(7f, 12f, 21f, 12f) }

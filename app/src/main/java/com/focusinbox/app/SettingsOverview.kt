@@ -196,6 +196,8 @@ internal fun MainActivity.preferences() {
 
     val focus=group(R.string.prefs_focus)
     entry(focus,R.string.preset_title,icon="focus",rowId=R.id.settings_presets) { show(PRESETS_PAGE) }
+    entry(focus,R.string.review_title,icon="pulse",rowId=R.id.review_settings) { openReview() }
+    entry(focus,R.string.preset_widgets,tr(WidgetLook.read(this).style.label),"widgets",R.id.widget_settings) { show(WIDGET_PAGE) }
     entry(focus,R.string.prefs_background,icon="shield",rowId=R.id.settings_background) { show(4) }
     if(settings.destination==DeliveryTarget.LOCAL)
         entry(focus,R.string.prefs_dnd,icon="dnd",rowId=R.id.settings_dnd) { show(5) }

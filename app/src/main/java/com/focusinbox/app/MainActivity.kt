@@ -63,6 +63,10 @@ class MainActivity : Activity() {
     private var clock: CountdownTextView?=null
     private var status: TextView?=null
     private var roundNote: TextView?=null
+    private var dialHint: TextView?=null
+    private var detailButton: Button?=null
+    private var roundDetails: LinearLayout?=null
+    private var expandedRound: Long?=null
     private var pending: TextView?=null
     private var nextCheck: TextView?=null
     private var lastSummary: TextView?=null
@@ -209,6 +213,7 @@ class MainActivity : Activity() {
         pageActions.removeAllViews(); pageActions.visibility=View.GONE
         if(which!=WATCH_PAGE) draft.watch=null
         watchButton=null; plansButton=null; activePlan=null
+        dialHint=null; detailButton=null; roundDetails=null; expandedRound=null
         page=which; lastCheck=null; nextCheck=null; lastSummary=null; focusProgress=null; focusAlerts=null; issueSlot=null; clock=null; status=null; roundNote=null; pending=null; startButton=null; pauseButton=null; restButton=null; analyzeButton=null; modeButton=null
         val scroll=pageHost.newScroll(); pageScroll=scroll
         val generation=uiGeneration
@@ -246,6 +251,8 @@ class MainActivity : Activity() {
             DIM_PAGE -> dimPage()
             WATCH_PAGE -> watchPage()
             PRESETS_PAGE -> presetsPage()
+            WIDGET_PAGE -> widgetPage()
+            REVIEW_PAGE -> reviewPage()
         }
         val changing=resumed && previous!=which
         val direction=when {
@@ -334,7 +341,9 @@ class MainActivity : Activity() {
             contentDescription=tr(R.string.timer_adjust_description); setOnClickListener { editDuration() }
         }
         center.addView(clock,LinearLayout.LayoutParams(dp(minOf(208,dialHeight-62)),if(compactDial) dp(minOf(58,dialHeight-124)) else -2))
-        label(tr(R.string.design_tap_duration),13f,parent=center).apply {
+        dialHint=label(tr(R.string.design_tap_duration),13f,parent=center).apply {
+            id=R.id.focus_check_at; maxLines=1
+            setAutoSizeTextTypeUniformWithConfiguration(10,if(compactDial) 11 else 13,1,android.util.TypedValue.COMPLEX_UNIT_SP)
             layoutParams=LinearLayout.LayoutParams(-2,-2)
             gravity=Gravity.CENTER; setTextColor(accent); minimumHeight=dp(if(compactDial) 36 else 48)
             if(compactDial) textSize=11f
@@ -345,8 +354,16 @@ class MainActivity : Activity() {
         content.addView(hintSlot,LinearLayout.LayoutParams(-1,dp(48)))
         val hintContent=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
         hintSlot.addView(hintContent,FrameLayout.LayoutParams(-1,-1))
-        plansButton=quietAction(tr(R.string.preset_title),hintContent,"chevron",palette.secondary) { show(PRESETS_PAGE) }.apply {
+        val shortcuts=row(hintContent).apply { gravity=Gravity.CENTER; isBaselineAligned=false }
+        plansButton=quietAction(tr(R.string.preset_title),shortcuts,"chevron",palette.secondary) { show(PRESETS_PAGE) }.apply {
             id=R.id.focus_presets; textSize=14f; minWidth=0; compoundDrawablePadding=dp(4)
+            layoutParams=LinearLayout.LayoutParams(-2,dp(48)); gravity=Gravity.CENTER
+            setPadding(dp(14),0,dp(8),0)
+        }
+        shortcuts.addView(View(this).apply { setBackgroundColor(palette.outline) },
+            LinearLayout.LayoutParams(dp(1).coerceAtLeast(1),dp(15)).apply { marginStart=dp(5); marginEnd=dp(5) })
+        quietAction(tr(R.string.review_today),shortcuts,"chevron",palette.secondary) { openReview() }.apply {
+            id=R.id.today_review; textSize=14f; minWidth=0; compoundDrawablePadding=dp(4)
             layoutParams=LinearLayout.LayoutParams(-2,dp(48)); gravity=Gravity.CENTER
             setPadding(dp(14),0,dp(8),0)
         }
@@ -383,11 +400,20 @@ class MainActivity : Activity() {
             background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(palette.ripple),
                 GradientDrawable().apply { setColor(palette.selected); cornerRadius=dp(28).toFloat() },null)
         }
+        detailButton=quietAction("",icon="down",tint=palette.secondary) {
+            val current=Store(this).use { it.timer() }
+            expandedRound=if(expandedRound==current.roundId) null else current.roundId
+            UiMotion.changeLayout(content,fixed=primary) { update(animateClock=false) }
+        }.apply {
+            id=R.id.focus_details_toggle; textSize=14f; gravity=Gravity.CENTER
+            compoundDrawablePadding=dp(6); setPadding(dp(10),dp(6),dp(10),dp(6))
+            layoutParams=LinearLayout.LayoutParams(-2,-2).apply { gravity=Gravity.CENTER_HORIZONTAL; topMargin=dp(5) }
+        }
         restButton=quietAction(tr(R.string.design_end),icon="") { changeTimer { TimerEngine.rest(this) }; toast(tr(R.string.batch_started)) }.apply {
-            gravity=Gravity.CENTER; setTextColor(palette.secondary); contentDescription=tr(R.string.timer_rest)
+            id=R.id.focus_stop; gravity=Gravity.CENTER; setTextColor(palette.secondary); contentDescription=tr(R.string.timer_rest)
             setCompoundDrawables(null,null,null,null)
         }
-        val info=card()
+        val info=card().apply { id=R.id.focus_details; roundDetails=this }
         val stats=row(info).apply { isBaselineAligned=false }
         fun statistic(title: Int,weight: Float): TextView {
             val column=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
@@ -414,7 +440,7 @@ class MainActivity : Activity() {
         val summary=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(4),dp(9),dp(4),0) }
         content.addView(summary)
         lastCheck=quietAction(tr(R.string.prefs_last_label),summary) { openSummaries() }.apply { layoutParams=LinearLayout.LayoutParams(-1,-2); setPadding(0,0,0,0); setTextColor(palette.secondary); textSize=13f }
-        lastSummary=label("",16f,parent=summary).apply { setPadding(0,0,0,dp(8)); setLineSpacing(dp(3).toFloat(),1f) }
+        lastSummary=label("",16f,parent=summary).apply { id=R.id.focus_last_summary; setPadding(0,0,0,dp(8)); setLineSpacing(dp(3).toFloat(),1f) }
         focusAlerts=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; content.addView(focusAlerts)
         localStatusView=label("",14f).apply { visibility=View.GONE }
         update()
@@ -450,7 +476,10 @@ class MainActivity : Activity() {
         val timer=Store(this).use { it.timer() }
         val minutes=if(timer.state=="IDLE") settings.minutes else (timer.interval/60_000).toInt()
         val selected=if(timer.state=="IDLE") settings.focusMode else timer.mode
-        FocusModePicker(this,selected,minutes) { mode -> TimerEngine.setMode(this,mode); update() }.also { dialog ->
+        val limit=if(timer.state=="IDLE") settings.focusLimit else timer.remainingLimit()
+        FocusModePicker(this,selected,minutes,limit,
+            editLimit={ chooseLimit(limit) { TimerEngine.setMode(this,FocusMode.LOOP,it); update() } },
+            daily={ show(PRESETS_PAGE); editPreset(null,daily=true) }) { mode -> TimerEngine.setMode(this,mode); update() }.also { dialog ->
             dialogs.add(dialog); dialog.setOnDismissListener { dialogs.remove(dialog) }; dialog.show()
         }
     }
@@ -479,7 +508,7 @@ class MainActivity : Activity() {
     private fun update(animateClock: Boolean=resumed) {
         Store(this).use { db ->
             var t=db.timer()
-            if(t.state=="RUNNING" && t.end<=System.currentTimeMillis()) { TimerEngine.finish(this,t.token); t=db.timer() }
+            if(t.due(System.currentTimeMillis())) { TimerEngine.finish(this,t.token); t=db.timer() }
             dimFocus?.takeIf { it.isShowing }?.let { if(resumed) it.render(t,db); return }
             val millis=when(t.state) { "RUNNING" -> (t.end-System.currentTimeMillis()).coerceAtLeast(0); "PAUSED" -> t.remaining; else -> settings.minutes*60_000L }
             val mode=if(t.state=="IDLE") settings.focusMode else t.mode
@@ -508,15 +537,23 @@ class MainActivity : Activity() {
             startButton?.apply { visibility=if(t.state=="RUNNING") View.GONE else View.VISIBLE; text=if(t.state=="PAUSED") tr(R.string.timer_resume) else tr(R.string.timer_start) }
             pauseButton?.visibility=if(t.state=="RUNNING") View.VISIBLE else View.GONE
             updateDimButton(t.state)
-            restButton?.visibility=if(t.state=="IDLE") View.GONE else View.VISIBLE
+            val running=t.state=="RUNNING"
+            if(!running || expandedRound!=t.roundId) expandedRound=null
+            val expanded=t.state=="PAUSED" || (running && expandedRound==t.roundId)
+            roundDetails?.visibility=if(expanded) View.VISIBLE else View.GONE
+            restButton?.visibility=if(expanded) View.VISIBLE else View.GONE
             val sec=(millis+999)/1000; clock?.apply { setCountdown("%02d:%02d".format(sec/60,sec%60),animateClock && t.state=="RUNNING"); contentDescription=text.toString()+" · "+tr(R.string.timer_adjust_description) }
             val loop=mode==FocusMode.LOOP
             status?.text=when(t.state) {
                 "RUNNING" -> if(loop) t.roundProgress(resources) else tr(R.string.design_focusing)
                 "PAUSED" -> if(loop) tr(R.string.round_paused,t.completedRounds+1) else tr(R.string.design_paused)
-                else -> if(loop && t.mode==FocusMode.LOOP && t.completedRounds>0) tr(R.string.round_last,t.completedRounds) else tr(R.string.design_ready)
+                else -> when {
+                    loop && settings.focusLimit.limited -> settings.focusLimit.description(this)
+                    loop && t.mode==FocusMode.LOOP && t.completedRounds>0 -> tr(R.string.round_last,t.completedRounds)
+                    else -> tr(R.string.design_ready)
+                }
             }
-            plansButton?.visibility=if(t.state=="IDLE") View.VISIBLE else View.GONE
+            (plansButton?.parent as? View)?.visibility=if(t.state=="IDLE") View.VISIBLE else View.GONE
             val plan=db.activePreset()
             val needsLocal=settings.enabled && (plan?.target ?: settings.destination)==DeliveryTarget.LOCAL
             localStatusView?.let {
@@ -542,10 +579,37 @@ class MainActivity : Activity() {
             } else tr(R.string.prefs_last_label)
             focusProgress?.progress=if(t.state=="IDLE") 1f else (millis.toFloat()/t.interval.coerceAtLeast(1)).coerceIn(0f,1f)
             pending?.text=tr(R.string.design_notice_count,count)
-            nextCheck?.text=if(t.state=="RUNNING") android.text.format.DateFormat.getTimeFormat(this).format(Date(t.end)) else "—"
+            val checkTime=if(running) android.text.format.DateFormat.getTimeFormat(this).format(Date(t.end)) else "—"
+            nextCheck?.text=checkTime
+            dialHint?.apply {
+                val hint=if(running) tr(R.string.focus_check_time,checkTime) else tr(R.string.design_tap_duration)
+                if(text.toString()!=hint) {
+                    text=hint
+                    setCompoundDrawablesRelative(if(running) null else UiSymbols.drawable(this@MainActivity,"edit",accent,15),null,null,null)
+                }
+            }
+            detailButton?.apply {
+                visibility=if(running) View.VISIBLE else View.GONE
+                val reassurance=when {
+                    report.busy -> R.string.focus_check_busy
+                    !InboxListener.connected || !settings.enabled -> null
+                    report.status in setOf("EMPTY","NO_NEW") -> R.string.focus_check_clear
+                    report.status=="DONE" -> R.string.focus_check_sent
+                    else -> null
+                }
+                val caption=if(expanded) tr(R.string.focus_detail_hide) else
+                    (reassurance?.let { tr(it)+" · " } ?: "")+tr(R.string.focus_detail_open)
+                if(text.toString()!=caption) {
+                    val end=caption.lastIndexOf(" · ")
+                    text=if(end<0) caption else android.text.SpannableString(caption).apply {
+                        setSpan(android.text.style.ForegroundColorSpan(accent),0,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    setCompoundDrawablesWithIntrinsicBounds(null,null,UiSymbols.drawable(this@MainActivity,if(expanded) "up" else "down",palette.secondary,17),null)
+                }
+            }
             lastSummary?.apply {
                 // The action below already describes an unresolved last result.
-                (parent as View).visibility=if(checked==null || last?.state in setOf("FAILED","SEND_FAILED","UNCERTAIN","WAITING_RETRY"))
+                (parent as View).visibility=if((running && !expanded) || checked==null || last?.state in setOf("FAILED","SEND_FAILED","UNCERTAIN","WAITING_RETRY"))
                     View.GONE else View.VISIBLE
                 text=last?.let { if(it.message.isNotBlank()) it.message else if(it.state=="EMPTY") tr(R.string.prefs_no_reminder) else stateName(it.state) } ?: tr(R.string.prefs_no_new)
                 setTextColor(if(last==null) palette.secondary else if(last.message.isBlank()) batchStateColor(last.state) else ink)

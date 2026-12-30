@@ -61,7 +61,8 @@ object FocusWidgets {
             }
             val ready=access!=WidgetAccess.MISSING && check(profile?.target ?: s.destination)
             WidgetState(t.state,t.token,t.end,t.remaining,s.minutes,
-                (if(t.state=="IDLE") s.focusMode else t.mode)==FocusMode.LOOP,db.pendingCount(),report.busy,ready,report.status,profile,access)
+                (if(t.state=="IDLE") s.focusMode else t.mode)==FocusMode.LOOP,db.pendingCount(),report.busy,ready,report.status,profile,access,
+                t.completedRounds,db.roundSpan(t,System.currentTimeMillis()))
         }
     }
     private fun forWidget(state: WidgetState,preset: FocusPreset?,check: (DeliveryTarget)->Boolean): WidgetState =
@@ -83,7 +84,7 @@ object FocusWidgets {
         // Serialize the deadline catch-up, stale-button check and action with in-app timer controls.
         synchronized(TimerEngine) {
             val timer=Store(context).use { it.timer() }
-            if(timer.state=="RUNNING" && timer.end<=System.currentTimeMillis()) TimerEngine.restore(context,updateWidgets=false)
+            if(timer.due(System.currentTimeMillis())) TimerEngine.restore(context,updateWidgets=false)
             if(taps.blocks(widgetId,token,receivedAt)) return
             val slot=when(action) {
                 WidgetAction.START -> 0
@@ -121,7 +122,7 @@ object FocusWidgets {
         updateAll(context)
     }
     // Only visible state changes animate. Per-second updates and wake-up redraws are independent.
-    private data class Frame(val state: WidgetState,val layout: Int,val language: UiLanguage,val uiMode: Int,
+    private data class Frame(val state: WidgetState,val layout: Int,val language: UiLanguage,val uiMode: Int,val look: WidgetLook,
                              val slots: Map<Int,FocusPreset> = emptyMap())
     private val frames=mutableMapOf<Int,Frame>()
     // Launchers merge partial digit updates into the previous full RemoteViews. Replace its
@@ -151,7 +152,7 @@ object FocusWidgets {
             state=snapshot(context,::configured)
         }
         val now = System.currentTimeMillis()
-        val countdowns = mutableMapOf<Int, MutableList<Int>>()
+        val countdowns = mutableMapOf<WidgetTick, MutableList<Int>>()
         val bindings=if(state.active) emptyMap() else Store(context).use { it.widgetBindings() }
         val language=Settings(context).language
         val uiMode=context.resources.configuration.uiMode
@@ -165,11 +166,12 @@ object FocusWidgets {
         fun publish(id: Int, wideLayout: Boolean?) {
             val panel=forWidget(state,bindings[id]?.get(0),::configured)
             val layout=if(wideLayout==null) compactLayout(context) else layout(context,wideLayout)
-            val frame=Frame(panel.copy(pending=0),layout,language,uiMode)
+            val look=WidgetLook.read(context,id)
+            val frame=Frame(panel.copy(pending=0),layout,language,uiMode,look)
             // The compact controls are unchanged by new notifications. Leave the live digits alone.
             if(wideLayout!=null || forceCompact || needsSteadyFrame || frames[id]!=frame) {
-                val views=if(wideLayout==null) renderCompact(context,id,panel,now,layout)
-                    else render(context,id,wideLayout,panel,now)
+                val views=if(wideLayout==null) renderCompact(context,id,panel,now,layout,look)
+                    else render(context,id,wideLayout,panel,now,look=look)
                 if(transition(id,frame)) {
                     views.setDisplayedChild(R.id.widget_root,0)
                     animatingCountdown=true
@@ -177,15 +179,17 @@ object FocusWidgets {
                 manager.updateAppWidget(id,views)
                 frames[id]=frame
             }
-            countdowns.getOrPut(layout) { mutableListOf() }.add(id)
+            countdowns.getOrPut(WidgetTick(layout,true,look.style==WidgetStyle.PROGRESS)) { mutableListOf() }.add(id)
         }
         for(id in wide) publish(id,true)
         for(id in square) publish(id,false)
         for(id in compact) publish(id,null)
         for(id in quick) {
             val plans=bindings[id].orEmpty()
-            val frame=Frame(state.copy(pending=0),layout(context),language,uiMode,plans)
-            val views=renderQuick(context,id,state,now,plans=plans,check=::configured,animate=transition(id,frame))
+            val look=WidgetLook.read(context,id)
+            val frame=Frame(state.copy(pending=0),layout(context),language,uiMode,look,plans)
+            if(look.style==WidgetStyle.PROGRESS) countdowns.getOrPut(WidgetTick(frame.layout,false,true)) { mutableListOf() }.add(id)
+            val views=renderQuick(context,id,state,now,plans=plans,check=::configured,animate=transition(id,frame),look=look)
             if(taps.blocksLink(id,state.token,SystemClock.elapsedRealtime())) {
                 views.setOnClickPendingIntent(R.id.widget_time_area,null)
                 views.setOnClickPendingIntent(R.id.widget_status,null)
@@ -194,7 +198,7 @@ object FocusWidgets {
             frames[id]=frame
         }
         needsSteadyFrame=animatingCountdown && state.timerState=="RUNNING"
-        WidgetCountdown.bind(context, countdowns, if (state.timerState == "RUNNING") state.end else 0L, now)
+        WidgetCountdown.bind(context, countdowns, if (state.timerState == "RUNNING") state.end else 0L, now,state.span)
     }
     /** Fixed variants survive launcher configuration; SYSTEM resources remain owned by the host. */
     private fun layout(context: Context,wide: Boolean?=null): Int = when(Appearance.mode(context)) {
@@ -202,7 +206,7 @@ object FocusWidgets {
         AppearanceMode.LIGHT -> when(wide) { true -> R.layout.widget_wide_light; false -> R.layout.widget_square_light; null -> R.layout.widget_quick_light }
         AppearanceMode.DARK -> when(wide) { true -> R.layout.widget_wide_dark; false -> R.layout.widget_square_dark; null -> R.layout.widget_quick_dark }
     }
-    fun render(context: Context,id: Int,wide: Boolean,state: WidgetState,now: Long=System.currentTimeMillis(),elapsed: Long=SystemClock.elapsedRealtime()): RemoteViews {
+    fun render(context: Context,id: Int,wide: Boolean,state: WidgetState,now: Long=System.currentTimeMillis(),elapsed: Long=SystemClock.elapsedRealtime(),look: WidgetLook=WidgetLook.read(context,id)): RemoteViews {
         val c=LocaleHelper.wrap(context)
         val views=RemoteViews(context.packageName,layout(context,wide))
         // Launchers may reapply these layouts over a running Chronometer from an older version.
@@ -236,8 +240,9 @@ object FocusWidgets {
         views.setFloat(R.id.widget_primary,"setAlpha",if(state.primaryEnabled) 1f else 0.45f)
         views.setOnClickPendingIntent(R.id.widget_primary,if(state.primary==WidgetAction.SETUP) open(context,2) else command(context,id,state.primary,state.token,if(state.active) "" else state.preset?.actionKey.orEmpty()))
         views.setViewVisibility(R.id.widget_secondary,if(state.active) View.VISIBLE else View.GONE)
-        views.setTextViewText(R.id.widget_secondary,c.getString(if(wide) R.string.widget_end_compact else R.string.widget_end))
+        views.setTextViewText(R.id.widget_secondary,c.getString(R.string.widget_end_compact))
         views.setOnClickPendingIntent(R.id.widget_secondary,command(context,id,WidgetAction.END,state.token))
+        views.applyLook(c,if(wide) WidgetShape.WIDE else WidgetShape.SQUARE,look,state,now,issue!=null,state.primary,primary)
         return views
     }
     private fun WidgetState.setupLabel(compact: Boolean)=when {
@@ -295,7 +300,7 @@ object FocusWidgets {
         AppearanceMode.DARK -> R.layout.widget_compact_dark
     }
 
-    fun renderCompact(context: Context,id: Int,state: WidgetState,now: Long=System.currentTimeMillis(),layout: Int=compactLayout(context)): RemoteViews {
+    fun renderCompact(context: Context,id: Int,state: WidgetState,now: Long=System.currentTimeMillis(),layout: Int=compactLayout(context),look: WidgetLook=WidgetLook.read(context,id)): RemoteViews {
         val c=LocaleHelper.wrap(context)
         val views=RemoteViews(context.packageName,layout)
         bindCountdown(context,views,state,now)
@@ -308,7 +313,6 @@ object FocusWidgets {
             else -> state.setupLabel(true)
         }
         views.setTextViewText(R.id.widget_primary,c.getString(label))
-        views.setContentDescription(R.id.widget_primary,c.getString(if(action==WidgetAction.END) R.string.widget_end else label))
         views.setOnClickPendingIntent(R.id.widget_primary,if(action==WidgetAction.SETUP) open(context,2) else command(context,id,action,state.token,if(state.active) "" else state.preset?.actionKey.orEmpty()))
         val issue=state.problem(true)
         val status=issue ?: when {
@@ -319,6 +323,7 @@ object FocusWidgets {
         val custom=state.preset?.takeIf { state.ready && issue==null && !state.busy && state.timerState!="PAUSED" }
         bindStatus(c,views,state,status,issue)
         if(custom!=null) views.setTextViewText(R.id.widget_status,custom.title(c))
+        views.applyLook(c,WidgetShape.COMPACT,look,state,now,issue!=null,action,if(action==WidgetAction.END) R.string.widget_end else label)
         return views
     }
     private fun bindCountdown(context: Context, views: RemoteViews, state: WidgetState, now: Long) {
@@ -350,7 +355,7 @@ object FocusWidgets {
         })
     }
     fun renderQuick(context: Context,id: Int,state: WidgetState,now: Long=System.currentTimeMillis(),elapsed: Long=SystemClock.elapsedRealtime(),plans: Map<Int,FocusPreset> = emptyMap(),
-                    check: (DeliveryTarget)->Boolean={ ready(context,it) },animate: Boolean=false): RemoteViews {
+                    check: (DeliveryTarget)->Boolean={ ready(context,it) },animate: Boolean=false,look: WidgetLook=WidgetLook.read(context,id)): RemoteViews {
         val c=LocaleHelper.wrap(context)
         val views=RemoteViews(context.packageName,layout(context))
         val slotsReady=plans.mapValues { check(it.value.target) }
@@ -385,6 +390,8 @@ object FocusWidgets {
         views.setTextViewText(R.id.widget_quick_setup,c.getString(
             if(state.access==WidgetAccess.MISSING) R.string.widget_grant_detail else R.string.quick_setup))
         views.setOnClickPendingIntent(R.id.widget_quick_setup,open(context,2))
+        views.applyLook(c,WidgetShape.QUICK,look,state,now,problem!=null,if(paused) WidgetAction.RESUME else WidgetAction.PAUSE,
+            if(paused) R.string.quick_resume else R.string.quick_pause)
         return views
     }
 
@@ -402,6 +409,7 @@ open class FocusWidgetProvider : AppWidgetProvider() {
     }
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         Store(context).use { it.forgetWidgets(appWidgetIds) }
+        appWidgetIds.forEach { WidgetLook.reset(context,it) }
         FocusWidgets.refresh(context)
     }
     override fun onAppWidgetOptionsChanged(context: Context,manager: AppWidgetManager,id: Int,options: Bundle) { FocusWidgets.refresh(context) }
@@ -423,7 +431,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
             try {
                 if(action!=null) FocusWidgets.perform(context,action,intent.getLongExtra("widget_token",-1),
                     intent.getIntExtra("widget_id",0),intent.getStringExtra("preset_key").orEmpty(),receivedAt)
-                else TimerEngine.restore(context)
+                else TimerEngine.restore(context,zoneChanged=intent.action==Intent.ACTION_TIMEZONE_CHANGED)
             } finally { result.finish() }
         }
     }

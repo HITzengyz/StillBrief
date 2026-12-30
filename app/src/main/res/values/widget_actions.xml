@@ -14,7 +14,7 @@
     <string name="widget_analyze">立即分析</string>
     <string name="widget_end">结束并分析</string>
     <string name="widget_setup">完成设置</string>
-    <string name="widget_end_compact">结束\n并分析</string>
+    <string name="widget_end_compact">结束</string>
     <string name="widget_grant">授权</string>
     <string name="widget_missing">未授权读取</string>
     <string name="widget_grant_detail">开启通知读取</string>

@@ -11,23 +11,23 @@ import android.os.Looper
 import android.os.PowerManager
 import android.widget.RemoteViews
 
-/** Updates only the digits. A delayed callback always reads the remaining wall-clock time. */
+/** Updates only the digits and optional progress strip. A delayed callback always reads the remaining wall-clock time. */
 internal object WidgetCountdown {
     private val handler = Handler(Looper.getMainLooper())
     private var active: Display? = null
     val isBound get() = active != null
 
     // Called under TimerEngine's lock after full widget updates.
-    fun bind(context: Context, groups: Map<Int, List<Int>>, deadline: Long, publishedAt: Long) {
+    fun bind(context: Context, groups: Map<WidgetTick, List<Int>>, deadline: Long, publishedAt: Long, span: Long) {
         val previous = active
-        if (previous != null && previous.deadline == deadline && previous.groups == groups) return
+        if (previous != null && previous.deadline == deadline && previous.groups == groups && previous.span == span) return
         if (groups.isEmpty() || deadline == 0L) {
             unbind()
             return
         }
         previous?.stop()
 
-        val display = Display(context.applicationContext as Application, groups, deadline)
+        val display = Display(context.applicationContext as Application, groups, deadline, span)
         active = display
         display.start(publishedAt)
         WidgetTimerService.request(context)
@@ -39,7 +39,7 @@ internal object WidgetCountdown {
         WidgetTimerService.stopRunning()
     }
 
-    private class Display(val app: Application, val groups: Map<Int, List<Int>>, val deadline: Long) : Runnable {
+    private class Display(val app: Application, val groups: Map<WidgetTick, List<Int>>, val deadline: Long, val span: Long) : Runnable {
         private val power = app.getSystemService(PowerManager::class.java)
         private val wake = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -89,10 +89,11 @@ internal object WidgetCountdown {
                     }
                     val text = WidgetState.time(left)
                     val manager = AppWidgetManager.getInstance(app)
-                    for ((layout, ids) in groups) {
-                        val digits = RemoteViews(app.packageName, layout)
-                        digits.setTextViewText(R.id.widget_time_static, text)
-                        manager.partiallyUpdateAppWidget(ids.toIntArray(), digits)
+                    for ((tick, ids) in groups) {
+                        val update = RemoteViews(app.packageName, tick.layout)
+                        if(tick.digits) update.setTextViewText(R.id.widget_time_static, text)
+                        if(tick.bar) update.setProgressBar(R.id.widget_progress,1000,progressValue(left,span),false)
+                        manager.partiallyUpdateAppWidget(ids.toIntArray(), update)
                     }
                     scheduleNext(now)
                 }

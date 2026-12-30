@@ -14,7 +14,12 @@ private fun MainActivity.presetDescription(plan: FocusPreset)=listOf(
     tr(R.string.minutes_value,plan.minutes),
     tr(if(plan.mode==FocusMode.LOOP) R.string.focus_mode_loop else R.string.focus_mode_single),
     tr(if(plan.target==DeliveryTarget.LOCAL) R.string.preset_local else R.string.preset_feishu)
-).joinToString(" · ")
+).joinToString(" · ")+when {
+    plan.startMinute>=0 -> "\n"+tr(R.string.limit_window,clockText(plan.startMinute),
+        if(plan.startMinute>plan.limit.until) tr(R.string.limit_next_day,clockText(plan.limit.until)) else clockText(plan.limit.until))
+    plan.limit.limited -> "\n"+plan.limit.description(this)
+    else -> ""
+}
 
 internal fun MainActivity.presetsPage() {
     subpage(tr(R.string.preset_title))
@@ -48,6 +53,7 @@ internal fun MainActivity.presetsPage() {
     quietAction(tr(R.string.preset_create),list,"plus") { editPreset(null) }.apply {
         id=R.id.preset_add; setPadding(0,0,0,0)
     }
+    quietAction(tr(R.string.limit_daily_entry),list,"plus") { editPreset(null,daily=true) }.apply { setPadding(0,0,0,0) }
     widgetChoices(plans)
 }
 
@@ -69,7 +75,7 @@ private fun MainActivity.launchPreset(plan: FocusPreset) {
     if(TimerEngine.startPreset(this,plan)) show(0) else { toast(tr(R.string.preset_busy)); show(PRESETS_PAGE) }
 }
 
-private fun MainActivity.editPreset(original: FocusPreset?) {
+internal fun MainActivity.editPreset(original: FocusPreset?,daily: Boolean=false) {
     val body=formBody()
     val name=field(tr(R.string.preset_name),original?.title(this).orEmpty(),parent=body).apply {
         id=R.id.preset_name; hint=tr(R.string.preset_hint); setHintTextColor(palette.secondary)
@@ -82,7 +88,13 @@ private fun MainActivity.editPreset(original: FocusPreset?) {
     val choices=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
     body.addView(choices,LinearLayout.LayoutParams(-1,-2))
     val mode=picker(choices,R.string.focus_mode_title,listOf(tr(R.string.focus_mode_single),tr(R.string.focus_mode_loop)),
-        (original?.mode ?: settings.focusMode).ordinal,R.id.preset_mode)
+        (original?.mode ?: if(daily) FocusMode.LOOP else settings.focusMode).ordinal,R.id.preset_mode)
+    val bounds=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; choices.addView(this) }
+    val readLimit=limitFields(bounds,original?.limit ?: (if(daily) FocusLimit(until=12*60) else FocusLimit()),
+        true,original?.startMinute ?: if(daily) 9*60 else -1)
+    fun showLimit(index: Int) { bounds.visibility=if(index==FocusMode.LOOP.ordinal) View.VISIBLE else View.GONE }
+    showLimit(mode.selectedItemPosition)
+    watchPicker(mode,mode.selectedItemPosition,::showLimit)
     val target=picker(choices,R.string.delivery_label,listOf(tr(R.string.preset_local),tr(R.string.preset_feishu)),
         (original?.target ?: settings.destination).ordinal,R.id.preset_target)
     val editor=formDialog(if(original==null) R.string.preset_create else R.string.preset_edit,body,R.string.preset_save) {
@@ -92,9 +104,12 @@ private fun MainActivity.editPreset(original: FocusPreset?) {
             title.isEmpty() -> { name.error=tr(R.string.preset_no_name); name.requestFocus(); false }
             minutes==null || minutes !in 1..180 -> { time.error=tr(R.string.preset_invalid_time); time.requestFocus(); false }
             else -> {
-                val plan=FocusPreset(original?.id ?: 0L,title,minutes,FocusMode.entries[mode.selectedItemPosition],
-                    DeliveryTarget.entries[target.selectedItemPosition])
-                Store(this).use { it.savePreset(plan) }
+                val selected=FocusMode.entries[mode.selectedItemPosition]
+                val limit=if(selected==FocusMode.LOOP) readLimit() ?: return@formDialog false else LimitChoice(FocusLimit())
+                val plan=FocusPreset(original?.id ?: 0L,title,minutes,selected,
+                    DeliveryTarget.entries[target.selectedItemPosition],limit.limit,limit.start)
+                Store(this).use { it.savePreset(plan); FocusSchedule.arm(this,it.nextSchedule()) }
+                if(plan.startMinute>=0 && (!notificationAccess() || !FocusWidgets.ready(this,plan.target))) toast(tr(R.string.limit_disabled))
                 FocusWidgets.refresh(this); show(PRESETS_PAGE); true
             }
         }
@@ -102,7 +117,7 @@ private fun MainActivity.editPreset(original: FocusPreset?) {
     if(original!=null) quietAction(tr(R.string.delete),body,"",palette.error) {
         alert().setTitle(tr(R.string.preset_delete,original.title(this))).setMessage(tr(R.string.preset_bind_reset))
             .setNegativeButton(tr(R.string.cancel),null).setPositiveButton(tr(R.string.delete)) { _,_ ->
-                Store(this).use { it.removePreset(original.id) }
+                Store(this).use { it.removePreset(original.id); FocusSchedule.arm(this,it.nextSchedule()) }
                 editor.dismiss(); FocusWidgets.refresh(this); show(PRESETS_PAGE)
             }.show()
     }.apply {

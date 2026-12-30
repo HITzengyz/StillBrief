@@ -39,6 +39,9 @@ class Settings(context: Context, prefsName: String = "settings") {
         RunConfig(codesActive,AiConfig(provider,"",provider.endpoint,provider.model,"",language),webhook,signingKey,DeliveryTarget.FEISHU)
     }
     var focusMode: FocusMode get() = FocusMode.fromStored(prefs.getString("focusMode",null)); set(v) { prefs.edit().putString("focusMode",v.name).commit() }
+    var focusLimit: FocusLimit
+        get()=FocusLimit(prefs.getInt("limitRounds",0),prefs.getInt("limitUntil",-1))
+        set(v) { prefs.edit().putInt("limitRounds",v.rounds).putInt("limitUntil",v.until).apply() }
     var minutes: Int get() = prefs.getInt("minutes", 25); set(v) { prefs.edit().putInt("minutes", v).commit() }
     var showSetup: Boolean get() = prefs.getBoolean("showSetup",false); set(v) { prefs.edit().putBoolean("showSetup",v).apply() }
     var dimBlack: Boolean get() = prefs.getBoolean("dimBlack",false); set(v) { prefs.edit().putBoolean("dimBlack",v).apply() }

@@ -1,4 +1,6 @@
-<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+<ViewFlipper
     android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:autoStart="false" android:animateFirstView="true"
     android:inAnimation="@anim/widget_enter"
@@ -43,7 +45,7 @@
                 <TextView android:id="@+id/widget_time_static" android:fontFeatureSettings="tnum" android:layout_width="match_parent" android:layout_height="match_parent"
                     android:text="@string/quick_preview_time" android:gravity="center" android:textSize="27sp"
                     android:textColor="@color/sb_text" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:scrollHorizontally="false"
-                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="27sp" android:autoSizeStepGranularity="1sp" />
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="37sp" android:autoSizeStepGranularity="1sp" />
             </FrameLayout>
             <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="18dp"
                 android:gravity="center" android:visibility="gone" android:maxLines="1" android:ellipsize="end"
@@ -64,3 +66,5 @@
         android:minWidth="48dp" android:minHeight="48dp" android:maxLines="2" android:gravity="center"
         android:includeFontPadding="false" android:stateListAnimator="@animator/widget_press" />
 </ViewFlipper>
+    <include layout="@layout/widget_track" />
+</FrameLayout>

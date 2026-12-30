@@ -22,8 +22,7 @@ internal fun watchDeadline(choice: Int,text: String,now: Long,zone: ZoneId=ZoneI
     val date=Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     if(choice==0) return 0L
     if(choice==1) return date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-    val parts=Regex("""([01]?\d|2[0-3])[:：]?([0-5]\d)""").matchEntire(text.trim())?.groupValues ?: return null
-    val clock=LocalTime.of(parts[1].toInt(),parts[2].toInt())
+    val clock=LocalTime.ofSecondOfDay((clockMinute(text) ?: return null)*60L)
     val end=date.atTime(clock).atZone(zone)
     return end.toInstant().toEpochMilli().takeIf { it>now && end.toLocalTime()==clock }
 }

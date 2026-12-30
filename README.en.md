@@ -116,11 +116,26 @@ Choose **Single** or **Auto-repeat** at the top right of the Focus tab, then hit
 
 Start a 35-minute loop at 9:00. At 10:10, the timer reads **Round 3 · 2 done**. Quiet rounds count, too. Pausing, changing the remaining time or checking messages early leaves the count alone. End the session and the next one starts at round 1.
 
+Tap the mode menu and choose **Repeat until** to stop after a number of rounds (including the current one) or at a specific time. If you pick noon, the final check runs at noon even if that round is only five minutes long. Pausing the timer keeps that deadline in place.
+
+For a regular writing slot, choose **Set a daily schedule** and save a 9 am to noon preset. Save a second one for afternoons. A scheduled start skips an active or paused session. Tap the pencil in **Presets** to change a window or switch it off.
+
+The dial shows when the next check is due. Open **Round details** to check messages or finish early.
+
 Under the timer, you’ll see a [little note](docs/round-notes.md). Four rounds out of five draw from 300 pickup phrases used by Starbucks in China. The fifth brings a line of poetry, a wish or a note from StillBrief. You’ll see each pickup phrase once before the set reshuffles.
 
 <p>
   <img src="docs/images/focus.png" width="280" alt="Choose Single or Loop on the focus screen">
   <img src="docs/images/duration.png" width="280" alt="Circular duration selector and minute presets">
+</p>
+
+### How many reminders came through?
+
+Tap **Today** under the dial to see focus time, completed rounds, notifications collected and reminders sent. Pauses are excluded. An early stop counts toward focus time only. Browse the past 30 days or share a card with the date and totals. Message text stays off the card.
+
+<p>
+  <img src="docs/images/runtime/still-daily-en.png" width="260" alt="A daily 9 am to noon preset">
+  <img src="docs/images/runtime/still-review-en.png" width="260" alt="Sample review with 116 notifications and two reminders">
 </p>
 
 ### Waiting for one particular message?
@@ -161,6 +176,8 @@ Under **Presets → Home screen widgets**, you can assign a different preset to 
 
 Long-press an empty area of your home screen, find **StillBrief** in the widget picker, and add **2×1 Compact focus**, **2×1 Quick focus**, the **4×1 bar**, or the **2×2 tile**.
 
+Under **Settings → Home screen widgets**, choose **Minimal**, **Progress** or **Info** to see the round number and last outcome. Preview a translucent, solid blue or clear background, or follow the app theme. Each widget can have its own look.
+
 **2×1 Compact focus** shows the time left in the round, ticking down in seconds (for example, **34:59**). **Start** uses your saved duration and mode. While running, **End** stops the round and loop, then analyzes pending messages. When paused, the button becomes **Resume**. Tap the time to adjust the duration in the app.
 
 <p>
@@ -175,10 +192,10 @@ The 4×1 bar, 2×2 tile and 2×1 Compact focus show the same remaining time. The
 Buttons work directly, without a confirmation dialog or opening the app:
 
 - **Analyze** reviews pending messages from this round while the timer and loop keep going.
-- **End & analyze** ends this round, analyzes the remaining messages, and stops the loop.
+- **End** ends this round, analyzes the remaining messages, and stops the loop.
 - When idle, tap **Start**; when paused, tap **Resume**. Tap the time to open Focus and change the duration or mode.
 
-With a countdown widget on your home screen, a silent “Focus timer running” notification stays visible during the session. It disappears when you pause or end the timer.
+With a countdown or progress bar on your home screen, a silent “Focus timer running” notification stays visible during the session. It disappears when you pause or end the timer.
 
 **Analyze** dims when there’s nothing pending or a check is already in progress. If you accidentally double-tap **Start**, the second tap won’t pause or end your session.
 
@@ -191,7 +208,7 @@ If you see **No access**, tap **Grant** to enable notification access in Android
 ## Tweaking it to your taste
 
 **Light, dark, or automatic**
-Choose **Light**, **Dark**, or **System default** under **Settings → Appearance**. The default follows your phone, including its scheduled dark theme. All home-screen widgets use this setting too. Switching appearance keeps your timer and unsaved settings intact.
+Choose **Light**, **Dark**, or **System default** under **Settings → Appearance**. The default follows your phone, including its scheduled dark theme. Widget panels set to **App theme** follow it too. Switching appearance keeps your timer and unsaved settings intact.
 
 ### Which messages should make the cut?
 

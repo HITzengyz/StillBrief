@@ -189,10 +189,12 @@ class VerificationCodeTest {
             it.execSQL("DROP TABLE presets")
             it.execSQL("DROP TABLE active_preset")
             it.execSQL("DROP TABLE widget_presets")
+            it.execSQL("DROP TABLE focus_spans")
+            it.execSQL("DROP TABLE focus_finishes")
             it.version=4
         }
         db=Store(context,dbName,emptySet())
-        assertEquals(7,db.readableDatabase.version)
+        assertEquals(8,db.readableDatabase.version)
         assertTrue(db.timer().noteIndex in 0 until RoundNotes.COUNT)
         assertEquals(original.copy(noteIndex=db.timer().noteIndex),db.timer())
         assertEquals("QUEUED",db.get(history)!!.state); assertEquals("",db.get(history)!!.instantKey)

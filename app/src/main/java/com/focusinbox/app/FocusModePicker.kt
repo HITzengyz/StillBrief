@@ -26,6 +26,9 @@ class FocusModePicker(
     baseContext: Context,
     private val selected: FocusMode,
     private val minutes: Int,
+    private val limit: FocusLimit,
+    private val editLimit: ()->Unit,
+    private val daily: ()->Unit,
     private val onSelected: (FocusMode)->Unit
 ) : Dialog(Appearance.wrap(baseContext),R.style.DurationSheetTheme) {
     private val palette=Appearance.palette(context)
@@ -99,6 +102,23 @@ class FocusModePicker(
             },LinearLayout.LayoutParams(dp(24),dp(24)).apply { marginStart=dp(14) })
             choices.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
         }
+        fun option(name: String,value: String,action: ()->Unit): LinearLayout {
+            choices.addView(View(context).apply { setBackgroundColor(palette.outline) },
+                LinearLayout.LayoutParams(-1,dp(1).coerceAtLeast(1)).apply { marginStart=dp(16); marginEnd=dp(16) })
+            return LinearLayout(context).apply {
+                gravity=Gravity.CENTER_VERTICAL; minimumHeight=dp(58); setPadding(dp(16),dp(8),dp(12),dp(8))
+                background=RippleDrawable(ColorStateList.valueOf(palette.ripple),shape(Color.TRANSPARENT,16),null)
+                contentDescription=listOf(name,value).filter { it.isNotBlank() }.joinToString(" · ")
+                isFocusable=true; setOnClickListener { dismiss(); action() }
+                addView(text(name,15f,true),LinearLayout.LayoutParams(0,-2,1f))
+                addView(text(value,14f).apply { setTextColor(palette.accent) })
+                addView(ImageView(context).apply { setImageDrawable(UiSymbols.drawable(context,"chevron",palette.secondary,18)) },
+                    LinearLayout.LayoutParams(dp(20),dp(20)).apply { marginStart=dp(6) })
+                choices.addView(this,LinearLayout.LayoutParams(-1,-2))
+            }
+        }
+        option(context.getString(R.string.limit_label),limit.description(context),editLimit).id=R.id.focus_limit_entry
+        option(context.getString(R.string.limit_daily_entry),"",daily)
         scroll.addView(choices); root.addView(scroll,LinearLayout.LayoutParams(-1,-2))
         root.setOnApplyWindowInsetsListener { view,insets ->
             if(Build.VERSION.SDK_INT>=30) {

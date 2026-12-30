@@ -1,10 +1,12 @@
-<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+<ViewFlipper
     android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:autoStart="false" android:animateFirstView="true" android:inAnimation="@anim/widget_refresh"
     android:background="@drawable/widget_background_dark">
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="vertical" android:padding="10dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <LinearLayout android:id="@+id/widget_caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
             <TextView android:id="@+id/widget_brand" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:text="@string/widget_preview_brand" android:textSize="12sp" android:textColor="@color/sb_dark_text"
                 android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
@@ -20,7 +22,7 @@
                 android:includeFontPadding="false" android:singleLine="true" android:visibility="gone" />
             <TextView android:id="@+id/widget_time_static" android:fontFeatureSettings="tnum" android:layout_width="match_parent" android:layout_height="match_parent"
                 android:text="@string/widget_preview_time" android:gravity="center" android:textSize="36sp"
-                android:textColor="@color/sb_dark_text" android:fontFamily="sans-serif-medium" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="18sp" android:autoSizeMaxTextSize="36sp" android:autoSizeStepGranularity="1sp"
+                android:textColor="@color/sb_dark_text" android:fontFamily="sans-serif-medium" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="18sp" android:autoSizeMaxTextSize="46sp" android:autoSizeStepGranularity="1sp"
                 android:includeFontPadding="false" android:maxLines="1" android:scrollHorizontally="false" />
         </FrameLayout>
         <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -40,3 +42,5 @@
         </LinearLayout>
     </LinearLayout>
 </ViewFlipper>
+    <include layout="@layout/widget_track" />
+</FrameLayout>

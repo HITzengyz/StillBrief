@@ -85,4 +85,30 @@
     <item type="id" name="preset_bind"/>
     <item type="id" name="preset_delete"/>
     <item type="id" name="settings_presets"/>
+    <item type="id" name="focus_details_toggle"/>
+    <item type="id" name="focus_details"/>
+    <item type="id" name="focus_check_at"/>
+    <item type="id" name="focus_stop"/>
+    <item type="id" name="focus_last_summary"/>
+    <item type="id" name="focus_limit_entry"/>
+    <item type="id" name="limit_kind"/>
+    <item type="id" name="limit_rounds"/>
+    <item type="id" name="limit_time"/>
+    <item type="id" name="limit_daily"/>
+    <item type="id" name="limit_start"/>
+    <item type="id" name="widget_option_style"/>
+    <item type="id" name="widget_option_background"/>
+    <item type="id" name="widget_preview"/>
+    <item type="id" name="widget_settings"/>
+    <item type="id" name="widget_target"/>
+    <item type="id" name="widget_shape"/>
+    <item type="id" name="widget_revert"/>
+    <item type="id" name="today_review"/>
+    <item type="id" name="review_settings"/>
+    <item type="id" name="review_card"/>
+    <item type="id" name="review_earlier"/>
+    <item type="id" name="review_later"/>
+    <item type="id" name="review_share"/>
+    <item type="id" name="review_duration"/>
+    <item type="id" name="review_graph"/>
 </resources>

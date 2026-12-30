@@ -15,7 +15,7 @@
     <string name="design_ready">专注时长</string>
     <string name="design_end">结束并分析</string>
     <string name="design_analyze">立即分析</string>
-    <string name="design_round_notices">待处理</string>
+    <string name="design_round_notices">待分析</string>
     <string name="design_next_check_label">下次检查</string>
     <string name="design_notice_count">%1$d 条</string>
     <string name="design_filters">消息筛选</string>

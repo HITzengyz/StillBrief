@@ -23,4 +23,7 @@ Here is where your data goes when using the app:
 6. **What gets sent during a test?**
    Checking device status runs locally. Once you confirm a connection or full test, StillBrief sends a fictional meeting request to your selected AI service. Your notifications and filtering preferences stay out of the test. A full test sends the result to your selected destination. A Feishu-only test posts a test message to that group. StillBrief stores test times and results on your phone and keeps the latest Feishu test texts to recognize notifications from its own bot.
 
+7. **Daily schedules and review cards**
+   A saved daily window uses its own destination when it starts. Focus times and the review history are kept on the phone. Sharing creates a PNG with dates, hours and counts in the app cache. You choose the receiving app in Android’s share sheet.
+
 **A quick heads-up:** Always use a trusted AI provider, and double-check the URL if you are routing requests through a custom or third-party proxy endpoint.

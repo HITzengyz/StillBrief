@@ -83,4 +83,8 @@ internal object RoundNotes {
 }
 
 internal fun Store.Timer.roundProgress(resources: Resources): String =
-    resources.getString(R.string.round_progress, completedRounds + 1, completedRounds)
+    when {
+        maxRounds>0 -> resources.getString(R.string.limit_progress,completedRounds+1,maxRounds)
+        stopAt>0 -> resources.getString(R.string.limit_progress_time,completedRounds+1,clockText(minuteOfDay(stopAt)))
+        else -> resources.getString(R.string.round_progress, completedRounds + 1, completedRounds)
+    }
