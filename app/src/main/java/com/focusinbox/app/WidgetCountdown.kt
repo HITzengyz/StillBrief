@@ -15,34 +15,47 @@ import android.widget.RemoteViews
 internal object WidgetCountdown {
     private val handler = Handler(Looper.getMainLooper())
     private var active: Display? = null
+    val isBound get() = active != null
 
     // Called under TimerEngine's lock after full widget updates.
     fun bind(context: Context, groups: Map<Int, List<Int>>, deadline: Long) {
         val previous = active
         if (previous != null && previous.deadline == deadline && previous.groups == groups) return
-        unbind()
-        if (groups.isEmpty() || deadline == 0L) return
+        if (groups.isEmpty() || deadline == 0L) {
+            unbind()
+            return
+        }
+        previous?.stop()
 
         val display = Display(context.applicationContext as Application, groups, deadline)
         active = display
         display.start()
+        WidgetTimerService.request(context)
     }
 
     fun unbind() {
         active?.stop()
         active = null
+        WidgetTimerService.stopRunning()
     }
 
     private class Display(val app: Application, val groups: Map<Int, List<Int>>, val deadline: Long) : Runnable {
         private val power = app.getSystemService(PowerManager::class.java)
         private val wake = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (intent.action == Intent.ACTION_SCREEN_ON) run()
+                FocusWidgets.execute {
+                    synchronized(TimerEngine) {
+                        if (active !== this@Display) return@synchronized
+                        // Some launchers restore their last full RemoteViews when the screen unlocks.
+                        FocusWidgets.updateAll(app, forceCompact=true)
+                        run()
+                    }
+                }
             }
         }
 
         fun start() {
-            app.registerReceiver(wake, IntentFilter(Intent.ACTION_SCREEN_ON))
+            app.registerReceiver(wake, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_USER_PRESENT) })
             run()
         }
 
@@ -57,7 +70,8 @@ internal object WidgetCountdown {
                     if (active !== this) return@synchronized
                     handler.removeCallbacks(this)
                     if (!power.isInteractive) return@synchronized
-                    val left = deadline - System.currentTimeMillis()
+                    val now = System.currentTimeMillis()
+                    val left = deadline - now
                     if (left <= 0L) {
                         FocusWidgets.updateAll(app)
                         return@synchronized
@@ -69,7 +83,8 @@ internal object WidgetCountdown {
                         digits.setTextViewText(R.id.widget_time_static, text)
                         manager.partiallyUpdateAppWidget(ids.toIntArray(), digits)
                     }
-                    handler.postDelayed(this, (left - 1) % 1000 + 1)
+                    val nextTick = now + (left - 1) % 1000 + 1
+                    handler.postDelayed(this, (nextTick - System.currentTimeMillis()).coerceAtLeast(1))
                 }
             }
         }

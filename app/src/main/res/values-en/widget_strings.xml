@@ -13,4 +13,5 @@
     <string name="widget_check_at">Check %1$s</string>
     <string name="widget_check_due">Check due</string>
     <string name="widget_open_check_time">This round is scheduled for %1$s. Open Focus.</string>
+    <string name="widget_timer_running">Focus timer running</string>
 </resources>

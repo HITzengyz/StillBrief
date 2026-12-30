@@ -65,7 +65,8 @@ object FocusWidgets {
     fun perform(context: Context,action: WidgetAction,token: Long) {
         // Serialize the deadline catch-up, stale-button check and action with in-app timer controls.
         synchronized(TimerEngine) {
-            TimerEngine.restore(context,updateWidgets=false)
+            val timer=Store(context).use { it.timer() }
+            if(timer.state=="RUNNING" && timer.end<=System.currentTimeMillis()) TimerEngine.restore(context,updateWidgets=false)
             if(snapshot(context).allows(action,token)) when(action) {
                 WidgetAction.START,WidgetAction.RESUME -> TimerEngine.start(context)
                 WidgetAction.START_25 -> TimerEngine.start(context,25)
@@ -79,12 +80,16 @@ object FocusWidgets {
         }
         updateAll(context)
     }
-    fun updateAll(context: Context) = synchronized(TimerEngine) {
+    private data class CompactFrame(val state: WidgetState, val layout: Int, val language: UiLanguage, val uiMode: Int)
+    private val compactFrames = mutableMapOf<Int, CompactFrame>()
+
+    fun updateAll(context: Context, forceCompact: Boolean=false) = synchronized(TimerEngine) {
         val manager=AppWidgetManager.getInstance(context)
         val wide=manager.getAppWidgetIds(ComponentName(context,FocusWideWidget::class.java))
         val square=manager.getAppWidgetIds(ComponentName(context,FocusSquareWidget::class.java))
         val quick=manager.getAppWidgetIds(ComponentName(context,FocusQuickWidget::class.java))
         val compact=manager.getAppWidgetIds(ComponentName(context,FocusCompactWidget::class.java))
+        compactFrames.keys.retainAll(compact.toSet())
         if(wide.isEmpty() && square.isEmpty() && quick.isEmpty() && compact.isEmpty()) {
             WidgetCountdown.unbind()
             return@synchronized
@@ -103,7 +108,19 @@ object FocusWidgets {
         }
         for (id in wide) publishCountdown(id, render(context, id, true, state, now))
         for (id in square) publishCountdown(id, render(context, id, false, state, now))
-        for (id in compact) publishCountdown(id, renderCompact(context, id, state, now))
+        if (compact.isNotEmpty()) {
+            val layout = compactLayout(context)
+            // Notification arrivals do not change the compact controls. Reapplying a full view here
+            // lets a launcher briefly redraw old digits while its next partial update is in flight.
+            val frame = CompactFrame(state.copy(pending=0), layout, Settings(context).language, context.resources.configuration.uiMode)
+            for (id in compact) {
+                if (forceCompact || compactFrames[id] != frame) {
+                    manager.updateAppWidget(id, renderCompact(context, id, state, now, layout))
+                    compactFrames[id] = frame
+                }
+                countdowns.getOrPut(layout) { mutableListOf() }.add(id)
+            }
+        }
         for (id in quick) manager.updateAppWidget(id, renderQuick(context, id, state, now))
         WidgetCountdown.bind(context, countdowns, if (state.timerState == "RUNNING") state.end else 0L)
     }
@@ -240,7 +257,12 @@ object FocusWidgets {
 open class FocusWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context,manager: AppWidgetManager,ids: IntArray) {
         val result=goAsync()
-        FocusWidgets.execute { try { TimerEngine.restore(context) } finally { result.finish() } }
+        FocusWidgets.execute {
+            try {
+                TimerEngine.restore(context,updateWidgets=false)
+                FocusWidgets.updateAll(context,forceCompact=true)
+            } finally { result.finish() }
+        }
     }
     override fun onDeleted(context: Context, appWidgetIds: IntArray) { FocusWidgets.refresh(context) }
     override fun onAppWidgetOptionsChanged(context: Context,manager: AppWidgetManager,id: Int,options: Bundle) { FocusWidgets.refresh(context) }

@@ -151,6 +151,8 @@ Buttons work directly, without a confirmation dialog or opening the app:
 - **End & analyze** ends this round, analyzes the remaining messages, and stops the loop.
 - When idle, tap **Start**; when paused, tap **Resume**. Tap the time to open Focus and change the duration or mode.
 
+With a countdown widget on your home screen, a silent “Focus timer running” notification stays visible during the session. It disappears when you pause or end the timer.
+
 Analyze is disabled when there is nothing pending or an analysis is already running. All widgets control the same focus session; analysis controls are on the 4×1 bar and 2×2 tile.
 
 <p><img src="docs/images/widgets.png" width="360" alt="Actual 4×1 and 2×2 Android widget controls with demonstration data"></p>

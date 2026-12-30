@@ -16,9 +16,13 @@ class FocusApp : Application() {
         super.onCreate()
         LocaleHelper.initialize(this)
         LocalNotifier.ensureChannel(this)
-        Store(this).use { it.recover(); it.prune() }
-        TimerEngine.restore(this)
-        BatchEngine.resume(this)
+        val wasRunning=Store(this).use { db ->
+            db.recover()
+            db.prune()
+            db.timer().state=="RUNNING"
+        }
+        // A cold start may be the widget's Start broadcast. Publish its committed state, not an idle frame.
+        TimerEngine.restore(this,updateWidgets=wasRunning)
     }
 }
 object BatchEngine {
@@ -124,6 +128,7 @@ object TimerEngine {
     fun exact(c: Context): Boolean = android.os.Build.VERSION.SDK_INT<31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
     private fun cancel(c: Context,token: Long) {
         c.getSystemService(AlarmManager::class.java).cancel(pending(c,token))
+        TimerBackupJob.cancel(c,token)
         WorkManager.getInstance(c).cancelUniqueWork("focus-timer-$token")
     }
     @Synchronized fun start(c: Context,durationMinutes: Int?=null) {
@@ -177,13 +182,16 @@ object TimerEngine {
             if(exact(c)) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,t.end,pending(c,t.token))
             else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,t.end,pending(c,t.token))
         } catch(_: SecurityException) { alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,t.end,pending(c,t.token)) }
+        // WorkManager toggles its reschedule receiver when its queue goes from empty to nonempty.
+        // That package change makes launchers discard the live widget and inflate its initial layout.
+        if(TimerBackupJob.schedule(c,t,delay)) return
         WorkManager.getInstance(c).enqueueUniqueWork("focus-timer-${t.token}",ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<TimerWorker>().setInitialDelay(delay,TimeUnit.MILLISECONDS).setInputData(workDataOf("token" to t.token)).build())
     }
-    @Synchronized fun finish(c: Context,token: Long) {
+    @Synchronized fun finish(c: Context,token: Long,fromBackup: Boolean=false) {
         val changed=Store(c).use { it.advanceTimer(token) }
         if(changed) {
-            // The next round has a different unique work name; enqueueing it never cancels this worker.
+            if(!fromBackup) TimerBackupJob.cancel(c,token)
             schedule(c,Store(c).use { it.timer() })
             BatchEngine.resume(c)
         }

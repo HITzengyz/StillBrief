@@ -35,6 +35,19 @@ class CompactWidgetTest {
         view.measure(View.MeasureSpec.makeMeasureSpec(dp(width),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(dp(height),View.MeasureSpec.EXACTLY))
         view.layout(0,0,dp(width),dp(height))
     }
+    @Test fun coldCompactLayoutNeverShowsAnUnconfiguredDuration() {
+        ins.runOnMainSync {
+            for (layout in listOf(R.layout.widget_compact, R.layout.widget_compact_light, R.layout.widget_compact_dark)) {
+                val view=android.view.LayoutInflater.from(c).inflate(layout,FrameLayout(c),false)
+                assertTrue(view.findViewById<TextView>(R.id.widget_time_static).text.isEmpty())
+            }
+        }
+    }
+    @Suppress("DEPRECATION")
+    private fun timerServiceRunning(): Boolean =
+        c.getSystemService(android.app.ActivityManager::class.java).getRunningServices(Int.MAX_VALUE)
+            .any { it.service.className==WidgetTimerService::class.java.name && it.foreground }
+
     @Test fun compactTextFitsTwoCellsInBothLanguagesAndNeverTicksBelowZero() {
         val settings=Settings(c); val language=settings.language
         val activity=ins.startActivitySync(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
@@ -126,6 +139,7 @@ class CompactWidgetTest {
             val first=Store(c).use { it.timer() }
             assertEquals(35*60_000L,first.interval); assertEquals(FocusMode.LOOP,first.mode)
             waitLabel(R.string.compact_end)
+            waitFor("Running desktop countdown owns a foreground service") { timerServiceRunning() }
             fun displayedTimes(): List<String?> {
                 var digits = emptyList<String?>()
                 ins.runOnMainSync { digits = views.map { it.findViewById<TextView>(R.id.widget_time_static)?.text?.toString() } }
@@ -137,6 +151,7 @@ class CompactWidgetTest {
             }
             TimerEngine.pause(c)
             waitLabel(R.string.quick_resume)
+            waitFor("Pausing releases the display service") { !timerServiceRunning() }
             val pausedDigits = WidgetState.time(Store(c).use { it.timer().remaining })
             waitFor("Paused widgets show the same remainder") { displayedTimes().all { it == pausedDigits } }
             SystemClock.sleep(1200)
@@ -144,6 +159,7 @@ class CompactWidgetTest {
             click(R.string.quick_resume)
             waitFor("Resume continues the same round") { Store(c).use { it.timer().state=="RUNNING" && it.timer().roundId==first.roundId } }
             waitLabel(R.string.compact_end)
+            waitFor("Resuming restores the display service") { timerServiceRunning() }
             val resumed=Store(c).use { it.timer() }
             waitFor("All three widgets resume from the saved remainder") {
                 val digits = displayedTimes()
@@ -156,6 +172,7 @@ class CompactWidgetTest {
                 Store(c).use { it.timer().state=="IDLE" && it.batches().any { b -> b.state=="EMPTY" } }
             }
             waitLabel(R.string.widget_start)
+            waitFor("Ending releases the display service") { !timerServiceRunning() }
             waitFor("Other widgets receive the stopped state") {
                 var stopped=false
                 ins.runOnMainSync { stopped=views[1].findViewById<Button>(R.id.widget_primary)?.text==LocaleHelper.wrap(c).getString(R.string.widget_start) }

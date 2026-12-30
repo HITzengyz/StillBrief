@@ -37,6 +37,31 @@ class WidgetDeadlineTest {
         assertTrue(message,test())
     }
 
+    @Test fun systemBackupFinishesRoundWithoutTheAlarmAndIsRemovedOnPause() {
+        val jobs=c.getSystemService(android.app.job.JobScheduler::class.java)
+        val component=ComponentName(c,TimerBackupJob::class.java)
+        fun backup(token: Long)=jobs.allPendingJobs.singleOrNull { it.service==component && it.extras.getLong("token")==token }
+        TimerEngine.rest(c)
+        try {
+            TimerEngine.start(c,35)
+            val started=Store(c).use { it.timer() }
+            assertNotNull(backup(started.token))
+            TimerEngine.pause(c)
+            assertNull(backup(started.token))
+            // No TimerEngine.start() here: only the system job can close this due round.
+            val due=Store(c).use { db ->
+                db.stopFocus()
+                db.startFocus(1,FocusMode.SINGLE,System.currentTimeMillis()-60_000L)
+            }
+            assertTrue(TimerBackupJob.schedule(c,due,0))
+            backup(due.token)?.let { info ->
+                val output=ins.uiAutomation.executeShellCommand("cmd jobscheduler run -f ${c.packageName} ${info.id}")
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+            }
+            waitFor("Backup callback should finish the due single round") { Store(c).use { it.timer().state=="IDLE" } }
+        } finally { TimerEngine.rest(c) }
+    }
+
     @Test fun staleWidgetTextNeverRunsBelowZero() {
         val a=activity()
         val now=System.currentTimeMillis()
