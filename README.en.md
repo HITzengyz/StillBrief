@@ -179,6 +179,8 @@ Choose **Feishu bot** as the reminder destination, enable **Forward verification
 - **End and analyze:** Wrap up early, get your summary, and stop the loop.
 - **Analyze now:** Need to check if an expected message arrived without breaking your timer? Run a quick mid-round summary while the countdown keeps rolling.
 
+If the AI request times out or loses its connection, StillBrief keeps that round and tries again when connected, up to three times. In Loop mode, the next round keeps counting down.
+
 ## Feedback & building from source
 
 Found a case where the AI missed an urgent text or flagged spam as important? Open an [Issue](https://github.com/HITzengyz/StillBrief/issues)—real-world edge cases help a ton with tuning, and feature ideas are always welcome.

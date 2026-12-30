@@ -75,6 +75,40 @@ class DeliveryStoreTest {
         assertEquals(DeliveryTarget.LOCAL,db.get(id)!!.target)
         assertTrue(db.retry(id)); assertEquals("READY",db.get(id)!!.state); assertEquals(DeliveryTarget.LOCAL,db.get(id)!!.target)
     }
+    @Test fun networkRetrySurvivesRestartAndClaimsOnlyItsOwnRound() {
+        val now=System.currentTimeMillis()
+        db.stopFocus(now)
+        val first=db.startFocus(1,FocusMode.LOOP,now)
+        assertTrue(db.insert(Notice(key="one",pkg="chat",app="Chat",title="Round one",body="First message",at=now+1)))
+        assertTrue(db.advanceTimer(first.token,first.end))
+        val id=db.batches().single().id
+        assertNotNull(db.claimAnalysis(id))
+        assertTrue(db.transition(id,"ANALYZING","WAITING_RETRY"))
+        assertFalse(db.retry(id))
+        assertNull(db.claimAnalysis(id))
+        val next=db.timer()
+        assertNotEquals(first.roundId,next.roundId)
+        assertTrue(db.insert(Notice(key="two",pkg="mail",app="Mail",title="Round two",body="Second message",at=first.end+1)))
+        assertEquals("First message",db.claimAnalysis(id,autoRetry=true)!!.single().body)
+        assertNull(db.claimAnalysis(id,autoRetry=true))
+        assertFalse(db.clear())
+
+        db.close()
+        db=Store(context,name,emptySet()) { DeliveryTarget.FEISHU }
+        db.recover()
+        val waiting=db.claimableBatches().single()
+        assertEquals("WAITING_RETRY",waiting.state)
+        assertEquals(DeliveryTarget.LOCAL,waiting.target)
+        assertEquals(first.roundId,waiting.roundId)
+        assertEquals("First message",db.claimAnalysis(id,autoRetry=true)!!.single().body)
+        assertTrue(db.transition(id,"RETRY_ANALYZING","READY","Recovered summary"))
+        assertTrue(db.transition(id,"READY","SENDING"))
+        assertTrue(db.transition(id,"SENDING","DONE"))
+        assertNull(db.claimAnalysis(id,autoRetry=true))
+        assertTrue(db.claimableBatches().isEmpty())
+        assertEquals(next,db.timer())
+        assertEquals(1L,db.pendingCount())
+    }
     @Test fun failedAnalysisMayChangeDestinationOnlyWhenManuallyRetried() {
         add(); val id=db.createBatch()!!; db.transition(id,"QUEUED","ANALYZING"); db.transition(id,"ANALYZING","FAILED")
         selected.set(DeliveryTarget.FEISHU); assertEquals(DeliveryTarget.LOCAL,db.get(id)!!.target)

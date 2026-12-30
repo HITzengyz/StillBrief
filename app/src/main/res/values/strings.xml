@@ -59,6 +59,7 @@
     <string name="state_done">已送达</string>
     <string name="state_empty">无需提醒（未发送）</string>
     <string name="state_send_failed">发送失败 · 可手动重试</string>
+    <string name="state_waiting_retry">网络连接失败 · 等待自动重试</string>
     <string name="state_failed">分析失败 · 可手动重试</string>
     <string name="state_uncertain">送达不确定 · 请先检查飞书</string>
     <string name="kind_private">私聊</string>

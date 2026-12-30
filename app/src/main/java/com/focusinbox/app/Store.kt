@@ -96,10 +96,12 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     private fun readNotices(sql: String,args: Array<String>?=null): List<Notice> = readableDatabase.rawQuery(sql,args).use { c -> buildList { while(c.moveToNext()) add(notice(c)) } }
     fun visibleNotices(batch: Long): List<Notice> = readNotices("SELECT $columns FROM notices WHERE batch=? AND $visible ORDER BY id",arrayOf(batch.toString()))
     /** Claim and filter atomically. Later rule changes never mutate this already claimed list. */
-    fun claimAnalysis(id: Long): List<Notice>? = synchronized(lock) {
+    fun claimAnalysis(id: Long,autoRetry: Boolean=false): List<Notice>? = synchronized(lock) {
         val db=writableDatabase; db.beginTransaction()
         try {
-            val result=if(transition(id,"QUEUED","ANALYZING")) visibleNotices(id) else null
+            val from=if(autoRetry) "WAITING_RETRY" else "QUEUED"
+            val to=if(autoRetry) "RETRY_ANALYZING" else "ANALYZING"
+            val result=if(transition(id,from,to)) visibleNotices(id) else null
             db.setTransactionSuccessful(); result
         } finally { db.endTransaction() }
     }
@@ -153,7 +155,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     private val batchJoin="batches b LEFT JOIN focus_rounds r ON r.id=b.roundId"
     private fun batch(c: Cursor)=Batch(c.getLong(0),c.getString(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),DeliveryTarget.fromStored(c.getString(6)),c.getLong(7),c.getLong(8),c.getLong(9),FocusMode.fromStored(c.getString(10)),c.getString(11))
     fun batches(): List<Batch> = readBatches("SELECT $batchColumns FROM $batchJoin ORDER BY b.id DESC LIMIT 80")
-    fun claimableBatches(): List<Batch> = readBatches("SELECT $batchColumns FROM $batchJoin WHERE b.state IN ('QUEUED','READY') ORDER BY b.id")
+    fun claimableBatches(): List<Batch> = readBatches("SELECT $batchColumns FROM $batchJoin WHERE b.state IN ('QUEUED','WAITING_RETRY','READY') ORDER BY b.id")
     private fun readBatches(sql: String)=readableDatabase.rawQuery(sql,null).use { c -> buildList { while(c.moveToNext()) add(batch(c)) } }
     fun feishuEchoes(): List<String> = readableDatabase.rawQuery("SELECT message FROM batches WHERE target='FEISHU' AND state IN ('SENDING','DONE','UNCERTAIN') AND message<>''",null).use { c -> buildList { while(c.moveToNext()) add(c.getString(0)) } }
     fun get(id: Long): Batch? = readableDatabase.rawQuery("SELECT $batchColumns FROM $batchJoin WHERE b.id=?",arrayOf(id.toString())).use { if(it.moveToFirst()) batch(it) else null }
@@ -163,7 +165,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         val t=timer()
         if(expectedToken!=null && t.token!=expectedToken) return@transaction null
         if(t.state !in setOf("RUNNING","PAUSED")) return@transaction null
-        snapshotLocked(t.roundId,now) ?: writableDatabase.rawQuery("SELECT id FROM batches WHERE roundId=? AND state IN ('QUEUED','ANALYZING') ORDER BY id DESC LIMIT 1",arrayOf(t.roundId.toString())).use { if(it.moveToFirst()) it.getLong(0) else null }
+        snapshotLocked(t.roundId,now) ?: writableDatabase.rawQuery("SELECT id FROM batches WHERE roundId=? AND state IN ('QUEUED','ANALYZING','WAITING_RETRY','RETRY_ANALYZING') ORDER BY id DESC LIMIT 1",arrayOf(t.roundId.toString())).use { if(it.moveToFirst()) it.getLong(0) else null }
     }
     private fun snapshotLocked(round: Long,now: Long): Long? {
         val db=writableDatabase
@@ -186,6 +188,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.update("batches",values,"id=? AND state=?",arrayOf(id.toString(),b.state))==1
     }
     fun recover() = synchronized(lock) {
+        writableDatabase.execSQL("UPDATE batches SET state='WAITING_RETRY' WHERE state='RETRY_ANALYZING'")
         writableDatabase.execSQL("UPDATE batches SET state='FAILED', error='@error:ANALYSIS_INTERRUPTED' WHERE state='ANALYZING'")
         writableDatabase.execSQL("UPDATE batches SET state='UNCERTAIN', error='@error:SEND_UNCERTAIN' WHERE state='SENDING' AND target='FEISHU'")
         writableDatabase.execSQL("UPDATE batches SET state='SEND_FAILED', error='@error:LOCAL_INTERRUPTED' WHERE state='SENDING' AND target='LOCAL'")
@@ -200,7 +203,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.execSQL("DELETE FROM focus_rounds WHERE closed=1 AND NOT EXISTS (SELECT 1 FROM batches WHERE roundId=focus_rounds.id)")
     }
     fun clear(): Boolean = synchronized(lock) {
-        val busy=readableDatabase.rawQuery("SELECT 1 FROM batches WHERE state IN ('ANALYZING','SENDING') LIMIT 1",null).use { it.moveToFirst() }
+        val busy=readableDatabase.rawQuery("SELECT 1 FROM batches WHERE state IN ('ANALYZING','RETRY_ANALYZING','SENDING') LIMIT 1",null).use { it.moveToFirst() }
         if(busy) return@synchronized false
         writableDatabase.beginTransaction()
         try { writableDatabase.execSQL("DELETE FROM code_notifications"); writableDatabase.execSQL("DELETE FROM notices"); writableDatabase.execSQL("DELETE FROM latest"); writableDatabase.execSQL("DELETE FROM batches"); writableDatabase.execSQL("DELETE FROM focus_rounds WHERE id<>(SELECT roundId FROM timer WHERE id=1)"); writableDatabase.setTransactionSuccessful() } finally { writableDatabase.endTransaction() }; true

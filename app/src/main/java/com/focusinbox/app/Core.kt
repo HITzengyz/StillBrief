@@ -123,6 +123,6 @@ object Policy {
         notices.drop(index+1).none { later -> later.key==n.key && later.kind==n.kind && later.title==n.title &&
             later.hidden==n.hidden && later.body.contains(n.body) && n.body.isNotBlank() }
     }
-    fun mayClaim(state: String) = state == "QUEUED" || state == "READY"
-    fun recovery(state: String) = when(state) { "ANALYZING" -> "FAILED"; "SENDING" -> "UNCERTAIN"; else -> state }
+    fun mayClaim(state: String) = state == "QUEUED" || state == "WAITING_RETRY" || state == "READY"
+    fun recovery(state: String) = when(state) { "ANALYZING" -> "FAILED"; "RETRY_ANALYZING" -> "WAITING_RETRY"; "SENDING" -> "UNCERTAIN"; else -> state }
 }

@@ -27,23 +27,44 @@ object BatchEngine {
         TimerEngine.restore(c)
     }
     fun enqueue(c: Context,id: Long,retry: Boolean=false) {
+        val batch=Store(c).use { it.get(id) } ?: return
+        if(batch.state=="WAITING_RETRY") {
+            enqueueAnalysisRetry(c,id)
+            return
+        }
         val request=OneTimeWorkRequestBuilder<BatchWorker>().setInputData(workDataOf("id" to id))
-        if(android.os.Build.VERSION.SDK_INT>=31 && Store(c).use { it.get(id)?.instantKey?.isNotEmpty()==true })
+        if(android.os.Build.VERSION.SDK_INT>=31 && batch.instantKey.isNotEmpty())
             request.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         WorkManager.getInstance(c).enqueueUniqueWork("batch-$id",if(retry) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,request.build())
         FocusWidgets.refresh(c)
+    }
+    // Only retries need connectivity. The first pass can still discard an empty batch offline.
+    fun enqueueAnalysisRetry(c: Context,id: Long,newCycle: Boolean=false) {
+        val request=OneTimeWorkRequestBuilder<BatchWorker>()
+            .setInputData(workDataOf("id" to id, "analysisRetry" to true))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setInitialDelay(30,TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,1,TimeUnit.MINUTES)
+            .build()
+        val policy=if(newCycle) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
+        WorkManager.getInstance(c).enqueueUniqueWork("analysis-retry-$id",policy,request)
     }
     fun resume(c: Context) { Store(c).use { it.claimableBatches().forEach { b -> enqueue(c,b.id) } } }
     fun retry(c: Context,id: Long,target: DeliveryTarget?=null) { if(Store(c).use { it.retry(id,target) }) enqueue(c,id,true) }
 }
 class BatchWorker(c: Context,p: WorkerParameters) : Worker(c,p) {
+    private companion object { const val MAX_AUTO_RETRIES = 3 }
     override fun doWork(): Result {
+        val autoRetry=inputData.getBoolean("analysisRetry",false)
+        val analyzing=if(autoRetry) "RETRY_ANALYZING" else "ANALYZING"
         val id=inputData.getLong("id",0)
         val s=Settings(applicationContext)
         var frozen: RunConfig?=null
         try { Store(applicationContext).use { db ->
             var b=db.get(id)?:return Result.success()
-            val claimed=if(b.state=="QUEUED") db.claimAnalysis(id) else null
+            // A stopped network-constrained worker may still be unwinding its HTTP call.
+            if(autoRetry && b.state=="RETRY_ANALYZING") return Result.retry()
+            val claimed=db.claimAnalysis(id,autoRetry)
             if(claimed!=null) {
                 FocusWidgets.refresh(applicationContext)
                 try {
@@ -53,11 +74,18 @@ class BatchWorker(c: Context,p: WorkerParameters) : Worker(c,p) {
                         demand(config.enabled,ErrorCode.CLOUD_DISABLED)
                         Network.analyze(config.ai,candidates)
                     }
-                    db.transition(id,"ANALYZING",if(selected.ids.isEmpty()) "EMPTY" else "READY",selected.message,ids=selected.ids.joinToString(","))
+                    db.transition(id,analyzing,if(selected.ids.isEmpty()) "EMPTY" else "READY",selected.message,ids=selected.ids.joinToString(","))
                 } catch(e: Exception) {
                     // No exception body or server response is logged or persisted (it may contain content/secrets).
                     val message=when(e) { is AppFailure -> e.code.encoded(e.number); is RemoteFailure -> e.code.encoded(e.number); else -> ErrorCode.ANALYSIS_FAILED.encoded() }
-                    db.transition(id,"ANALYZING","FAILED",error=message)
+                    if(e is RemoteFailure && e.code==ErrorCode.NETWORK && (!autoRetry || runAttemptCount<MAX_AUTO_RETRIES-1)) {
+                        if(db.transition(id,analyzing,"WAITING_RETRY")) {
+                            if(autoRetry) return Result.retry()
+                            BatchEngine.enqueueAnalysisRetry(applicationContext,id,newCycle=true)
+                        }
+                    } else {
+                        db.transition(id,analyzing,"FAILED",error=message)
+                    }
                     return Result.success()
                 }
             }

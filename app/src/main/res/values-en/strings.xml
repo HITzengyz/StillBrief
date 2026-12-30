@@ -59,6 +59,7 @@
     <string name="state_done">Delivered</string>
     <string name="state_empty">Nothing to flag (not sent)</string>
     <string name="state_send_failed">Send failed · retry available</string>
+    <string name="state_waiting_retry">Connection failed · waiting to retry</string>
     <string name="state_failed">Analysis failed · retry available</string>
     <string name="state_uncertain">Delivery uncertain · check Feishu first</string>
     <string name="kind_private">Direct message</string>

@@ -48,7 +48,7 @@ object FocusWidgets {
         return Store(context).use { db ->
             val t=db.timer()
             val recent=db.batches().filter { it.instantKey.isEmpty() }
-            val busy=recent.any { it.state in setOf("QUEUED","ANALYZING","READY","SENDING") }
+            val busy=recent.any { it.state in setOf("QUEUED","ANALYZING","RETRY_ANALYZING","READY","SENDING") }
             WidgetState(t.state,t.token,t.end,t.remaining,s.minutes,
                 (if(t.state=="IDLE") s.focusMode else t.mode)==FocusMode.LOOP,db.pendingCount(),busy,ready,recent.firstOrNull()?.state.orEmpty())
         }

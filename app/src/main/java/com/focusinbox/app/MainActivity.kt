@@ -321,7 +321,7 @@ class MainActivity : Activity() {
             }
         }
     }
-    private fun stateName(s: String)=mapOf("QUEUED" to tr(R.string.state_queued),"ANALYZING" to tr(R.string.state_analyzing),"READY" to tr(R.string.state_ready),"SENDING" to tr(R.string.state_sending),"DONE" to tr(R.string.state_done),"EMPTY" to tr(R.string.state_empty),"SEND_FAILED" to tr(R.string.state_send_failed),"FAILED" to tr(R.string.state_failed),"UNCERTAIN" to tr(R.string.state_uncertain))[s] ?: s
+    private fun stateName(s: String)=mapOf("QUEUED" to tr(R.string.state_queued),"WAITING_RETRY" to tr(R.string.state_waiting_retry),"RETRY_ANALYZING" to tr(R.string.state_analyzing),"ANALYZING" to tr(R.string.state_analyzing),"READY" to tr(R.string.state_ready),"SENDING" to tr(R.string.state_sending),"DONE" to tr(R.string.state_done),"EMPTY" to tr(R.string.state_empty),"SEND_FAILED" to tr(R.string.state_send_failed),"FAILED" to tr(R.string.state_failed),"UNCERTAIN" to tr(R.string.state_uncertain))[s] ?: s
     private fun kindName(kind: String)=mapOf("private" to tr(R.string.kind_private),"group" to tr(R.string.kind_group),"message" to tr(R.string.kind_message),"mail" to tr(R.string.kind_mail),"sms" to tr(R.string.kind_sms),"call" to tr(R.string.kind_call),"missed_call" to tr(R.string.kind_missed_call))[kind] ?: tr(R.string.kind_unknown)
     private fun time(t: Long)=SimpleDateFormat(tr(R.string.date_pattern),Locale.forLanguageTag(settings.language.tag)).format(Date(t))
     private fun briefTime(at: Long): String = SimpleDateFormat("MM-dd HH:mm",Locale.forLanguageTag(settings.language.tag)).format(Date(at))
@@ -350,7 +350,7 @@ class MainActivity : Activity() {
                 label(targetName(b.target),12f,parent=c).setTextColor(palette.secondary)
                 if(b.instantKey.isNotEmpty()) label(tr(R.string.codes_record),12f,parent=c)
                 if(b.error.isNotBlank()) label(LocaleHelper.renderError(this,b.error),14f,parent=c).setTextColor(palette.error)
-                val unprocessed=b.state in setOf("QUEUED","FAILED")
+                val unprocessed=b.state in setOf("QUEUED","WAITING_RETRY","FAILED")
                 val records=if(unprocessed) db.visibleNotices(b.id) else db.notices(b.id)
                 divider(c,2)
                 quietAction(tr(R.string.design_details,records.size),c) { showNotices(Store(this).use { if(unprocessed) it.visibleNotices(b.id) else it.notices(b.id) },!unprocessed,b) }.apply {
@@ -758,7 +758,7 @@ class MainActivity : Activity() {
         Store(this).use { db ->
             val batch=db.get(id)
             if(batch==null) toast(tr(R.string.batch_missing)) else {
-                val waiting=batch.state in setOf("QUEUED","FAILED")
+                val waiting=batch.state in setOf("QUEUED","WAITING_RETRY","FAILED")
                 showNotices(if(waiting) db.visibleNotices(id) else db.notices(id),!waiting,batch)
             }
         }
