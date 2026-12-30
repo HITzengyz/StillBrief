@@ -123,9 +123,19 @@ Under the timer, you’ll see a [little note](docs/round-notes.md). Four rounds 
   <img src="docs/images/duration.png" width="280" alt="Circular duration selector and minute presets">
 </p>
 
+### Waiting for one particular message?
+
+If a meeting might move, tap **Watch** on the Focus tab. Choose the app, enter the exact notification title (for example, “Alex”), then add keywords like “meeting, time”. Any one of them will do. You can also long-press a past notification and choose **Watch for messages like this** to fill in the app and title.
+
+By default, matches go into the next summary. Turn on **Alert immediately** to send the original text straight to the phone or Feishu destination for that session. The timer keeps running and the message stays out of the next summary. You can watch for one thing at a time, until the round ends, until midnight or until a time you pick today. Watches run only during a focus session, including while the timer is paused.
+
+<p><img src="docs/images/runtime/watch-en.png" width="270" alt="A watch for a meeting change in WeChat with an immediate alert"></p>
+
 ### Why didn’t I get a summary?
 
-Check the Focus tab first. It shows how many notifications StillBrief reviewed and whether anything needed your attention. An empty round gets its own message. For the originals, open **Notifications** and look under the date.
+Start on the Focus tab. If a check is waiting for a connection, analysis failed, delivery is uncertain or the listener disconnected, tap the status for details. A quiet round won’t clear an earlier problem.
+
+In **Notifications → Summaries**, you’ll see the original messages under each summary. Tap **Related** to see the rest of the round. Consecutive quiet checks are grouped together. If delivery is uncertain, look in the Feishu group before retrying. **Mark reviewed** removes the warning and keeps the record.
 
 In **Settings → Check status**, tap **Check again** to refresh the device checks. To try the whole route, tap **Run a full test**. Once you confirm, StillBrief sends a fictional meeting request to your chosen AI service and delivers the result to your phone or Feishu group. Your current round stays untouched. Your provider may charge for the test.
 
@@ -143,6 +153,12 @@ Your phone stays unlocked and uses more power than it would with the screen off.
 
 ## Control focus from your home screen
 
+Tap **Presets** below the dial to save a duration, mode and destination together. Try 25 minutes of reading with one reminder on your phone, or 45-minute rounds of writing with updates in Feishu. Starting a preset leaves your regular timer settings alone.
+
+Under **Presets → Home screen widgets**, you can assign a different preset to each widget or to each of the three Quick focus buttons. All widgets still control one shared session.
+
+<p><img src="docs/images/runtime/focus-presets-en.png" width="270" alt="Reading and Writing assigned to separate widgets"></p>
+
 Long-press an empty area of your home screen, find **StillBrief** in the widget picker, and add **2×1 Compact focus**, **2×1 Quick focus**, the **4×1 bar**, or the **2×2 tile**.
 
 **2×1 Compact focus** shows the time left in the round, ticking down in seconds (for example, **34:59**). **Start** uses your saved duration and mode. While running, **End** stops the round and loop, then analyzes pending messages. When paused, the button becomes **Resume**. Tap the time to adjust the duration in the app.
@@ -152,7 +168,7 @@ Long-press an empty area of your home screen, find **StillBrief** in the widget 
   <img src="docs/images/widget-compact-dark.png" width="220" alt="2×1 Compact focus in light and dark">
 </p>
 
-**2×1 Quick focus** starts a session with one tap on **25, 35, or 45** minutes. Once running, tap **Pause**, then **Resume** when ready. It follows the Single or Loop mode selected in the app. Every loop uses the chosen preset without changing your saved default duration.
+**2×1 Quick focus** starts with **25, 35, and 45** minute buttons that use your default mode. Assign a preset and its name replaces the number. You can pause and resume right from the widget.
 
 The 4×1 bar, 2×2 tile and 2×1 Compact focus show the same remaining time. The digits hold when paused and start counting down again with each new round. The 2×1 Quick focus widget shows the scheduled check time, such as **Check 11:35**.
 
@@ -177,9 +193,11 @@ Choose **Light**, **Dark**, or **System default** under **Settings → Appearanc
 
 ### Which messages should make the cut?
 
-In **Settings → Message filters**, choose **More** or **Less** for group chats and for email and texts. Waiting for the date of your next lab meeting? Add that as a preference and tap **Save preferences**. Identified direct messages and missed calls are kept.
+In **Settings → Message filters**, choose **More** or **Less** for group chats and for email and texts. Waiting for the date of your next lab meeting? Add that as a preference and tap **Save preferences**. Identified direct messages and missed calls are kept by default.
 
-For repetitive Wi-Fi alerts, tap **⋮** next to the original notification. Exclude matching text, a channel or an entire app. Exclusions take effect immediately, before collection. Tap **Collect again** in **Message filters** to undo one.
+Long-press a notification to **Always include in summaries**, **Mute for today**, or **Mute in summaries** until you remove the rule. You can preview matches against up to 100 recent notifications before saving. Muted originals stay on your phone. Remove a rule under **Settings → Message filters → My reminder rules**.
+
+For repetitive Wi-Fi alerts, tap **⋮ → Stop collecting…** next to the original notification. Exclude matching text, a channel or an entire app. Exclusions take effect immediately, before collection. Tap **Collect again** in **Message filters** to undo one.
 
 <p><img src="docs/images/message-filters.png" width="270" alt="Always keep, AI filtering preferences and immediate exclusions"></p>
 
@@ -188,6 +206,8 @@ For repetitive Wi-Fi alerts, tap **⋮** next to the original notification. Excl
 In a private Feishu group, open **Group settings → Group bots → Add custom bot** and copy the webhook. Pick **Feishu bot** in **Settings → Reminder destination** and paste the address. If you enabled signature verification, add the signing secret on the same screen. Tap **Send test message**, check your desktop and hit **Save**.
 
 **Need a code right away?** Once you save Feishu as your destination, **Forward codes instantly** appears in Settings. If enabled, clearly marked verification codes go straight to the group, even outside a focus session. Switching to on-device notifications pauses forwarding.
+
+A preset that uses on-device reminders pauses code forwarding for that session. A watch cannot turn code forwarding on.
 
 **Pausing or checking in early**
 

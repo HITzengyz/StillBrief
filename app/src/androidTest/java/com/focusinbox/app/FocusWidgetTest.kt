@@ -198,7 +198,7 @@ class FocusWidgetTest {
         val base=WidgetState("RUNNING",7,now+10_800_000,10_800_000,180,true,0,false,true)
         try {
             for(lang in UiLanguage.entries) {
-                ins.runOnMainSync { LocaleHelper.change(activity,lang) }; ins.waitForIdleSync()
+                ins.runOnMainSync { LocaleHelper.change(activity,lang); activity.refreshLanguage(lang) }; ins.waitForIdleSync()
                 for(width in listOf(164,200,300)) for(state in listOf(base,base.copy(timerState="PAUSED"),base.copy(timerState="IDLE"),base.copy(ready=false))) {
                     ins.runOnMainSync {
                         val view=FocusWidgets.renderQuick(c,124,state,now).apply(activity,FrameLayout(activity))

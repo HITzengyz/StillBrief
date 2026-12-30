@@ -8,8 +8,8 @@ import java.security.MessageDigest
 /** Pure policy: metadata determines hard keeps; unknown packages never imply a private chat. */
 data class Notice(val id: Long = 0, val key: String, val pkg: String, val app: String,
                   val title: String, val body: String, val at: Long,
-                  val kind: String = "unknown", val hidden: Boolean = false, val summary: Boolean = false, val truncated: Boolean = false, val sourceTime: Long = 0, val ongoing: Boolean = false, val channelId: String = "") {
-    val hardKeep get() = NotificationCandidates.eligible(this) && ((truncated && !isStatus) || kind == "private" || kind == "missed_call" || (hidden && kind in setOf("message", "group", "mail", "sms", "call")))
+                  val kind: String = "unknown", val hidden: Boolean = false, val summary: Boolean = false, val truncated: Boolean = false, val sourceTime: Long = 0, val ongoing: Boolean = false, val channelId: String = "", val forceKeep: Boolean = false) {
+    val hardKeep get() = forceKeep || NotificationCandidates.eligible(this) && ((truncated && !isStatus) || kind == "private" || kind == "missed_call" || (hidden && kind in setOf("message", "group", "mail", "sms", "call")))
     val isStatus get() = ongoing && kind !in setOf("private", "group", "message", "mail", "sms", "call", "missed_call")
     fun fingerprint() = sha("$key\u0000$title\u0000$body\u0000$kind\u0000$hidden\u0000$summary\u0000${if(isStatus) 0 else sourceTime}\u0000$ongoing\u0000$channelId")
     fun json() = JSONObject().put("id", id).put("app", app).put("package", pkg).put("title", title)
@@ -121,7 +121,7 @@ object Policy {
     }
     fun merge(notices: List<Notice>): List<Notice> = notices.filterIndexed { index, n ->
         notices.drop(index+1).none { later -> later.key==n.key && later.kind==n.kind && later.title==n.title &&
-            later.hidden==n.hidden && later.body.contains(n.body) && n.body.isNotBlank() }
+            later.hidden==n.hidden && (!n.forceKeep || later.forceKeep) && later.body.contains(n.body) && n.body.isNotBlank() }
     }
     fun mayClaim(state: String) = state == "QUEUED" || state == "WAITING_RETRY" || state == "READY"
     fun recovery(state: String) = when(state) { "ANALYZING" -> "FAILED"; "RETRY_ANALYZING" -> "WAITING_RETRY"; "SENDING" -> "UNCERTAIN"; else -> state }

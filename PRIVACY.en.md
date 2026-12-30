@@ -5,17 +5,22 @@
 Here is where your data goes when using the app:
 
 1. **On your device:**
-   Collected notification logs and your API keys are stored locally on your phone.
+   Your phone stores notification history, API keys, presets, widget assignments, reminder rules and watches. Rule previews run on your device.
 2. **When AI analysis runs:**
-   With AI analysis enabled, a round ending, ending focus early, a manual analysis, or retrying a failed analysis sends pending notification titles, text, source apps, timestamps and related metadata, along with your custom filtering rules, directly from your phone to the AI provider you configured (e.g., OpenAI, Anthropic, DeepSeek, or your custom endpoint).
+   With AI analysis enabled, a round ending, ending focus early, a manual analysis, or retrying a failed analysis sends pending notification titles, text, source apps, timestamps and related metadata, along with the preferences you enter for AI filtering, directly from your phone to the AI provider you configured (e.g., OpenAI, Anthropic, DeepSeek, or your custom endpoint).
+   Muted messages stay on the phone and are skipped during analysis. Collection exclusions keep matching new notifications out of the app.
 3. **Where summaries go:**
+   When you start a preset, it sets the destination for that session.
    - **On-device notifications:** The summary is displayed locally as a standard Android system notification.
    - **Feishu bot:** The summary is sent via Webhook to your configured Feishu group. **Keep in mind that anyone in that Feishu group will be able to read the summary**, so make sure you point the bot to a private, solo group.
 
 4. **Instant verification codes:**
    When enabled with Feishu bot selected, verification codes and their notification source and text are sent directly to your configured Feishu group, without calling an AI provider. This also works outside focus sessions.
 
-5. **What gets sent during a test?**
+5. **Watches and original messages**
+   Matches normally go into your summary. With **Alert immediately** on, the app name, title and matching notification text go straight to the destination for that session, without an AI request. In Feishu, everyone in the group can read the original text. Recognized verification codes use the separate setting above.
+
+6. **What gets sent during a test?**
    Checking device status runs locally. Once you confirm a connection or full test, StillBrief sends a fictional meeting request to your selected AI service. Your notifications and filtering preferences stay out of the test. A full test sends the result to your selected destination. A Feishu-only test posts a test message to that group. StillBrief stores test times and results on your phone and keeps the latest Feishu test texts to recognize notifications from its own bot.
 
 **A quick heads-up:** Always use a trusted AI provider, and double-check the URL if you are routing requests through a custom or third-party proxy endpoint.

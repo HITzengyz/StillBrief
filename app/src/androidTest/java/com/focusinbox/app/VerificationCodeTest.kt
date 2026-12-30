@@ -183,10 +183,16 @@ class VerificationCodeTest {
             it.execSQL("CREATE TABLE timer_v4 AS SELECT id,state,endAt,remaining,token,startAt,mode,intervalMs,roundId FROM timer")
             it.execSQL("DROP TABLE timer")
             it.execSQL("ALTER TABLE timer_v4 RENAME TO timer")
+            it.execSQL("DROP TABLE message_rules")
+            it.execSQL("DROP TABLE focus_watch")
+            it.execSQL("DROP TABLE watch_hits")
+            it.execSQL("DROP TABLE presets")
+            it.execSQL("DROP TABLE active_preset")
+            it.execSQL("DROP TABLE widget_presets")
             it.version=4
         }
         db=Store(context,dbName,emptySet())
-        assertEquals(6,db.readableDatabase.version)
+        assertEquals(7,db.readableDatabase.version)
         assertTrue(db.timer().noteIndex in 0 until RoundNotes.COUNT)
         assertEquals(original.copy(noteIndex=db.timer().noteIndex),db.timer())
         assertEquals("QUEUED",db.get(history)!!.state); assertEquals("",db.get(history)!!.instantKey)

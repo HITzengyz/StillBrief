@@ -5,19 +5,25 @@
         android:layout_gravity="center_vertical" android:orientation="horizontal">
         <Button android:id="@+id/widget_preset_25" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
             android:text="@string/quick_start_25" android:contentDescription="@string/quick_start_25_accessibility"
-            android:textSize="18sp" android:textColor="@color/sb_accent" android:fontFamily="sans-serif-medium"
+            android:textSize="18sp" android:ellipsize="end"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="18sp" android:autoSizeStepGranularity="1sp"
+            android:textColor="@color/sb_accent" android:fontFamily="sans-serif-medium"
             android:background="@drawable/widget_secondary_background" android:textAllCaps="false" android:padding="2dp"
             android:minWidth="48dp" android:minHeight="48dp" android:maxLines="1" android:gravity="center"
             android:includeFontPadding="false" android:stateListAnimator="@null" />
         <Button android:id="@+id/widget_preset_35" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="2dp"
             android:text="@string/quick_start_35" android:contentDescription="@string/quick_start_35_accessibility"
-            android:textSize="18sp" android:textColor="@color/sb_accent" android:fontFamily="sans-serif-medium"
+            android:textSize="18sp" android:ellipsize="end"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="18sp" android:autoSizeStepGranularity="1sp"
+            android:textColor="@color/sb_accent" android:fontFamily="sans-serif-medium"
             android:background="@drawable/widget_secondary_background" android:textAllCaps="false" android:padding="2dp"
             android:minWidth="48dp" android:minHeight="48dp" android:maxLines="1" android:gravity="center"
             android:includeFontPadding="false" android:stateListAnimator="@null" />
         <Button android:id="@+id/widget_preset_45" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="2dp"
             android:text="@string/quick_start_45" android:contentDescription="@string/quick_start_45_accessibility"
-            android:textSize="18sp" android:textColor="@color/sb_accent" android:fontFamily="sans-serif-medium"
+            android:textSize="18sp" android:ellipsize="end"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="18sp" android:autoSizeStepGranularity="1sp"
+            android:textColor="@color/sb_accent" android:fontFamily="sans-serif-medium"
             android:background="@drawable/widget_secondary_background" android:textAllCaps="false" android:padding="2dp"
             android:minWidth="48dp" android:minHeight="48dp" android:maxLines="1" android:gravity="center"
             android:includeFontPadding="false" android:stateListAnimator="@null" />

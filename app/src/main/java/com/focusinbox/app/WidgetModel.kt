@@ -5,7 +5,7 @@ enum class WidgetAction { START, START_25, START_35, START_45, PAUSE, RESUME, AN
 data class WidgetState(
     val timerState: String, val token: Long, val end: Long, val remaining: Long,
     val minutes: Int, val loop: Boolean, val pending: Long, val busy: Boolean,
-    val ready: Boolean, val lastState: String=""
+    val ready: Boolean, val lastState: String="", val preset: FocusPreset?=null
 ) {
     val active get()=timerState=="RUNNING" || timerState=="PAUSED"
     val primary: WidgetAction get()=when {

@@ -53,7 +53,7 @@
     <string name="prefs_remote_help">Copy the webhook from your custom bot in Feishu group settings. Add the secret only if signing is enabled.</string>
     <string name="prefs_local_subtitle">See summaries on this phone</string>
     <string name="prefs_remote_subtitle">Send summaries to a Feishu group</string>
-    <string name="prefs_filter_keep">Always keep</string>
+    <string name="prefs_filter_keep">Kept by default</string>
     <string name="prefs_filter_ai">Let AI decide</string>
     <string name="prefs_filter_block">Exclusions apply immediately</string>
     <string name="prefs_filter_add">Add an exclusion</string>
@@ -67,7 +67,7 @@
     <string name="prefs_filter_less">Less</string>
     <string name="prefs_filter_prompt">Custom preferences</string>
     <string name="prefs_filter_hint">For example, keep meeting requests from my supervisor</string>
-    <string name="prefs_filter_lock">Identified direct messages and missed calls are kept unless excluded from collection.</string>
+    <string name="prefs_filter_lock">Direct messages and missed calls are kept unless you mute or exclude them.</string>
     <string name="prefs_filter_actions">Add an exclusion</string>
     <string name="prefs_filter_app">Choose an app</string>
     <string name="prefs_filter_record">Choose a notification</string>
@@ -138,9 +138,7 @@
     <string name="prefs_alarm_help">Scheduled checks may run late</string>
     <string name="prefs_test_help">Review the last test result</string>
     <string name="prefs_current_model">Model · %1$s</string>
-    <string name="prefs_no_new">No new notifications this round</string>
-    <string name="prefs_last_analysis_failed">Last analysis failed</string>
-    <string name="prefs_last_delivery_failed">Last delivery failed</string>
+    <string name="prefs_no_new">No notifications left to summarize</string>
     <string name="prefs_last_uncertain">Delivery unconfirmed</string>
     <string name="prefs_view_history">View summaries</string>
     <string name="prefs_waiting_retry">Waiting to retry</string>

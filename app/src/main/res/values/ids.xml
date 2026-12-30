@@ -54,4 +54,35 @@
     <item name="dim_black" type="id"/>
     <item name="dim_notes" type="id"/>
     <item name="check_overview" type="id"/>
+    <item type="id" name="focus_issue"/>
+    <item type="id" name="review_batch"/>
+    <item type="id" name="review_gap"/>
+    <item type="id" name="summary_source"/>
+    <item type="id" name="summary_more"/>
+    <item type="id" name="summary_details"/>
+    <item type="id" name="summary_quiet_group"/>
+    <item type="id" name="rule_title_input"/>
+    <item type="id" name="rule_words_input"/>
+    <item type="id" name="rule_preview"/>
+    <item type="id" name="rule_add"/>
+    <item type="id" name="rule_remove"/>
+    <item type="id" name="notice_actions"/>
+    <item type="id" name="focus_watch"/>
+    <item type="id" name="watch_source"/>
+    <item type="id" name="watch_until"/>
+    <item type="id" name="watch_immediate"/>
+    <item type="id" name="watch_stop"/>
+    <item type="id" name="watch_clock"/>
+    <item type="id" name="focus_presets"/>
+    <item type="id" name="active_preset"/>
+    <item type="id" name="preset_add"/>
+    <item type="id" name="preset_start"/>
+    <item type="id" name="preset_edit"/>
+    <item type="id" name="preset_name"/>
+    <item type="id" name="preset_minutes"/>
+    <item type="id" name="preset_mode"/>
+    <item type="id" name="preset_target"/>
+    <item type="id" name="preset_bind"/>
+    <item type="id" name="preset_delete"/>
+    <item type="id" name="settings_presets"/>
 </resources>

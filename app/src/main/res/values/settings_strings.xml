@@ -52,7 +52,7 @@
     <string name="prefs_remote_help">从飞书群设置中的自定义机器人复制地址。开启签名校验后，再填写密钥。</string>
     <string name="prefs_local_subtitle">在手机通知栏查看摘要</string>
     <string name="prefs_remote_subtitle">把摘要发到指定的飞书群</string>
-    <string name="prefs_filter_keep">始终提醒</string>
+    <string name="prefs_filter_keep">默认保留</string>
     <string name="prefs_filter_ai">交给 AI 判断</string>
     <string name="prefs_filter_block">不再收集 · 立即生效</string>
     <string name="prefs_filter_add">添加过滤规则</string>
@@ -66,7 +66,7 @@
     <string name="prefs_filter_less">少提醒</string>
     <string name="prefs_filter_prompt">自定义筛选偏好</string>
     <string name="prefs_filter_hint">例如，留意导师发的组会安排</string>
-    <string name="prefs_filter_lock">已识别的私聊和未接来电会保留。下方排除的通知不会收集。</string>
+    <string name="prefs_filter_lock">私聊和未接来电默认保留，你设置的静音和排除规则优先。</string>
     <string name="prefs_filter_actions">从哪里添加？</string>
     <string name="prefs_filter_app">按应用</string>
     <string name="prefs_filter_record">从原始通知选择</string>
@@ -137,9 +137,7 @@
     <string name="prefs_alarm_help">到点检查可能延迟</string>
     <string name="prefs_test_help">查看测试结果和原因</string>
     <string name="prefs_current_model">模型 · %1$s</string>
-    <string name="prefs_no_new">本轮没有新通知</string>
-    <string name="prefs_last_analysis_failed">上次分析失败</string>
-    <string name="prefs_last_delivery_failed">上次发送失败</string>
+    <string name="prefs_no_new">本轮没有待汇总的通知</string>
     <string name="prefs_last_uncertain">上次送达未确认</string>
     <string name="prefs_view_history">查看摘要</string>
     <string name="prefs_waiting_retry">等待自动重试</string>

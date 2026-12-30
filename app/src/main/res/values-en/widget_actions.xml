@@ -6,7 +6,6 @@
     <string name="widget_paused">Paused</string>
     <string name="widget_idle">Ready to focus</string>
     <string name="widget_analyzing">Analyzing</string>
-    <string name="widget_failed">Needs attention · View</string>
     <string name="widget_delivered">Summary sent</string>
     <string name="widget_quiet">Nothing to flag</string>
     <string name="widget_setup_hint">Complete setup</string>

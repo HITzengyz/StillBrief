@@ -37,7 +37,7 @@ object BatchEngine {
             return
         }
         val request=OneTimeWorkRequestBuilder<BatchWorker>().setInputData(workDataOf("id" to id))
-        if(android.os.Build.VERSION.SDK_INT>=31 && batch.instantKey.isNotEmpty())
+        if(android.os.Build.VERSION.SDK_INT>=31 && (batch.instantKey.isNotEmpty() || batch.watchNow))
             request.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         WorkManager.getInstance(c).enqueueUniqueWork("batch-$id",if(retry) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,request.build())
         FocusWidgets.refresh(c)
@@ -138,8 +138,16 @@ object TimerEngine {
         if(old.token!=t.token) cancel(c,old.token)
         schedule(c,t); BatchEngine.resume(c); FocusWidgets.refresh(c)
     }
+    @Synchronized fun startPreset(c: Context,preset: FocusPreset): Boolean {
+        val t=Store(c).use { db ->
+            if(db.timer().state!="IDLE" || db.preset(preset.id)!=preset) return false
+            db.startFocus(preset.minutes,preset.mode,preset=preset)
+        }
+        schedule(c,t); BatchEngine.resume(c); FocusWidgets.refresh(c)
+        return true
+    }
     @Synchronized fun setMode(c: Context,mode: FocusMode) {
-        Settings(c).focusMode=mode
+        if(Store(c).use { it.activePreset()==null }) Settings(c).focusMode=mode
         val old=Store(c).use { it.timer() }
         val current=Store(c).use { it.changeFocusMode(mode) }
         if(old.token!=current.token) cancel(c,old.token)

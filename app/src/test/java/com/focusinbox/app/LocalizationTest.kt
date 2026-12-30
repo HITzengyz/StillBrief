@@ -20,8 +20,8 @@ class LocalizationTest {
         return result
     }
     @Test fun resourceKeysAndNumberedFormatArgumentsMatch() {
-        val zh=strings("values")+strings("values","settings_strings.xml")
-        val en=strings("values-en")+strings("values-en","settings_strings.xml")
+        val zh=strings("values")+strings("values","settings_strings.xml")+strings("values","focus_tools.xml")
+        val en=strings("values-en")+strings("values-en","settings_strings.xml")+strings("values-en","focus_tools.xml")
         assertEquals(zh.keys,en.keys)
         val placeholders=Regex("%([0-9]+)\\$[dsf]")
         zh.forEach { (key,value) ->

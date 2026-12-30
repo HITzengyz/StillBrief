@@ -6,7 +6,6 @@
     <string name="widget_paused">已暂停</string>
     <string name="widget_idle">准备专注</string>
     <string name="widget_analyzing">正在分析</string>
-    <string name="widget_failed">分析未完成 · 查看</string>
     <string name="widget_delivered">摘要已发送</string>
     <string name="widget_quiet">无需提醒</string>
     <string name="widget_setup_hint">请先完成设置</string>

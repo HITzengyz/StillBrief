@@ -13,10 +13,11 @@ internal fun MainActivity.filtersPage() {
             null,null,UiSymbols.drawable(this,"check",palette.success,20),null)
     }
     label(tr(R.string.prefs_filter_lock),13f)
+    feedbackList()
     val ai=group(R.string.prefs_filter_ai)
     val labels=listOf(R.string.prefs_filter_normal,R.string.prefs_filter_more,R.string.prefs_filter_less).map { tr(it) }
-    val groupLevel=picker(ai,R.string.prefs_filter_groups,labels,saved.groups.ordinal,R.id.group_pref) {}
-    val mailLevel=picker(ai,R.string.prefs_filter_mail,labels,saved.mail.ordinal,R.id.mail_pref) {}
+    val groupLevel=picker(ai,R.string.prefs_filter_groups,labels,saved.groups.ordinal,R.id.group_pref)
+    val mailLevel=picker(ai,R.string.prefs_filter_mail,labels,saved.mail.ordinal,R.id.mail_pref)
     divider(ai,0)
     val prompt=field(tr(R.string.prefs_filter_prompt),saved.text,multiline=true,parent=ai).apply {
         minLines=2; maxLines=6; gravity=Gravity.START or Gravity.TOP
@@ -30,7 +31,7 @@ internal fun MainActivity.filtersPage() {
     quietAction(tr(R.string.prefs_filter_add),blocked,"plus") {
         alert().setTitle(tr(R.string.prefs_filter_actions))
             .setItems(arrayOf(tr(R.string.prefs_filter_app),tr(R.string.prefs_filter_record))) { _,which ->
-                if(which==0) chooseExcludedApp() else chooseExcludedNotice()
+                if(which==0) chooseExcludedApp() else chooseNotice(exclude=true)
             }.show()
     }.setPadding(0,0,0,0)
     val rules=Store(this).use { it.filters() }
@@ -68,18 +69,15 @@ private fun MainActivity.chooseExcludedApp() {
     val apps=Store(this).use { it.apps() }
     if(apps.isEmpty()) toast(tr(R.string.no_apps))
     else alert().setTitle(tr(R.string.choose_app_title)).setItems(apps.map { it.second }.toTypedArray()) { _,i ->
-        alert().setTitle(tr(R.string.exclude_app_title,apps[i].second)).setMessage(tr(R.string.exclude_app_help))
-            .setNegativeButton(tr(R.string.cancel),null).setPositiveButton(tr(R.string.exclude)) { _,_ ->
-                Store(this).use { it.addFilter("app",apps[i].first,apps[i].second) }
-                show(3)
-            }.show()
+        val (pkg,name)=apps[i]
+        confirmExclusion(Store.Filter(0,"app",pkg,name,""),tr(R.string.filter_app_scope,name),3)
     }.show()
 }
 
-private fun MainActivity.chooseExcludedNotice() {
+internal fun MainActivity.chooseNotice(exclude: Boolean=false) {
     val recent=Store(this).use { it.recent() }
     if(recent.isEmpty()) toast(tr(R.string.design_no_notifications))
     else alert().setTitle(tr(R.string.prefs_filter_record)).setItems(recent.map {
         listOf(it.app,it.title,it.body).filter(String::isNotBlank).joinToString(" · ").take(100)
-    }.toTypedArray()) { _,index -> filterNotice(recent[index],3) }.show()
+    }.toTypedArray()) { _,index -> if(exclude) excludeNotice(recent[index],3) else filterNotice(recent[index],3) }.show()
 }

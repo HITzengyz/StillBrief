@@ -90,18 +90,18 @@ private fun MainActivity.serviceIssue(): SetupIssue? {
         return SetupIssue(reason,R.string.prefs_fix_test,testCaption(delivery,false)) { show(DELIVERY_PAGE) }
     }
     if(!settings.enabled) return null
-    // A real failure after a successful test is more useful than an old green check.
-    val last=Store(this).use { it.lastFocusCheck()?.batch } ?: return null
-    val stamp=if(last.state=="FAILED" || last.state=="WAITING_RETRY") ai else delivery
-    if(last.created <= (stamp?.at ?: 0L)) return null
-    val title=when(last.state) {
+    // Passing a connectivity test does not resolve an earlier undelivered summary.
+    val report=Store(this).use { it.focusReport() }
+    val title=when(report.status) {
         "WAITING_RETRY" -> R.string.prefs_waiting_retry
-        "FAILED" -> R.string.prefs_last_analysis_failed
-        "SEND_FAILED" -> R.string.prefs_last_delivery_failed
-        "UNCERTAIN" -> R.string.prefs_last_uncertain
+        "FAILED" -> R.string.focus_failed
+        "SEND_FAILED" -> R.string.focus_unsent
+        "UNCERTAIN" -> R.string.focus_uncertain
+        "GAP" -> R.string.focus_gap
         else -> return null
     }
-    val detail=if(last.error.isBlank() || last.state=="WAITING_RETRY") "" else testCaption(TestStamp(last.created,last.error),false)
+    val last=report.issue
+    val detail=if(last==null || last.error.isBlank()) "" else testCaption(TestStamp(last.created,last.error),false)
     return SetupIssue(title,R.string.prefs_view_history,detail) { openSummaries() }
 }
 
@@ -109,7 +109,7 @@ private fun MainActivity.overviewStatus() {
     val issue=firstIssue()
     val ready=settings.enabled && settings.hasKey && settings.lastTest(settings.provider.id)?.passed==true &&
         settings.lastTest(settings.destination.name)?.passed==true
-    val color=availabilityColor(if(issue!=null) false else if(ready) true else null)
+    val color=if(issue?.reason==R.string.prefs_waiting_retry) palette.waiting else availabilityColor(if(issue!=null) false else if(ready) true else null)
     val section=group()
     val bar=row(section).apply {
         id=R.id.settings_diagnostics; minimumHeight=dp(74); ripple(this)
@@ -170,7 +170,9 @@ internal fun MainActivity.preferences() {
     }
     entry(processing,R.string.prefs_ai,settings.provider.title,"settings",R.id.settings_ai) { show(AI_PAGE) }
     entry(processing,R.string.delivery_label,targetName(settings.destination),"notifications",R.id.settings_delivery) { show(DELIVERY_PAGE) }
-    val rules=Store(this).use { it.filters().size }
+    val rules=Store(this).use { db ->
+        db.filters().size+db.messageRules().count { it.expiresAt==0L || it.expiresAt>System.currentTimeMillis() }
+    }
     val filterValue=when {
         rules>0 -> resources.getQuantityString(R.plurals.prefs_rules,rules,rules)
         settings.prompt.isNotBlank() || settings.groupLevel!=FilterLevel.NORMAL || settings.mailLevel!=FilterLevel.NORMAL -> tr(R.string.prefs_custom)
@@ -192,6 +194,7 @@ internal fun MainActivity.preferences() {
     }
 
     val focus=group(R.string.prefs_focus)
+    entry(focus,R.string.preset_title,icon="focus",rowId=R.id.settings_presets) { show(PRESETS_PAGE) }
     entry(focus,R.string.prefs_background,icon="shield",rowId=R.id.settings_background) { show(4) }
     if(settings.destination==DeliveryTarget.LOCAL)
         entry(focus,R.string.prefs_dnd,icon="dnd",rowId=R.id.settings_dnd) { show(5) }

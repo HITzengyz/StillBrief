@@ -9,6 +9,10 @@ object VerificationCodes {
     private const val code="(?<![A-Za-z0-9])([A-Za-z0-9]{4,8})(?![A-Za-z0-9])"
     private val after=Regex("$label\\s*(?:为|是|is)?[\\s:：=【】\\[\\]（）()]*$code",RegexOption.IGNORE_CASE)
     private val before=Regex("$code\\s*(?:(?:is\\s+)?your\\s+(?:[A-Za-z]+\\s+){0,4}|as\\s+(?:[A-Za-z]+\\s+){0,4}|是您的|为您的|是|为)$label",RegexOption.IGNORE_CASE)
+    fun containsCode(title: String,body: String): Boolean {
+        val text="$title\n$body"
+        return after.containsMatchIn(text) || before.containsMatchIn(text)
+    }
     fun extract(title: String,body: String): String? {
         val text="$title\n$body"
         val matches=(after.findAll(text)+before.findAll(text)).map { it.groupValues[1] }

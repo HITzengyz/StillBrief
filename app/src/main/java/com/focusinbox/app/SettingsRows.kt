@@ -85,14 +85,14 @@ internal fun MainActivity.switchRow(parent: LinearLayout, title: Int, on: Boolea
 }
 
 internal fun MainActivity.picker(parent: LinearLayout, title: Int, labels: List<String>, selected: Int,
-    viewId: Int, symbol: String="", change: (Int) -> Unit): MintSpinner {
+    viewId: Int, symbol: String="", change: ((Int) -> Unit)?=null): MintSpinner {
     val line=settingLine(parent,symbol)
     label(tr(title),15f,parent=line).layoutParams=LinearLayout.LayoutParams(0,-2,1f)
     val picker=MintSpinner(this,labels,selected,tr(title),compact=true).apply { id=viewId }
     val width=if(resources.configuration.screenWidthDp<360) 111 else 132
     line.addView(picker,LinearLayout.LayoutParams(dp(width),-2))
     line.setOnClickListener { picker.performClick() }
-    watchPicker(picker,selected,change)
+    if(change!=null) watchPicker(picker,selected,change)
     return picker
 }
 

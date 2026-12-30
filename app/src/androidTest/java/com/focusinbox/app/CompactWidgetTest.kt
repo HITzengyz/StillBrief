@@ -55,11 +55,13 @@ class CompactWidgetTest {
         val base=WidgetState("RUNNING",7,now+35*60_000L,10_800_000L,180,true,1,false,true)
         try {
             for(lang in UiLanguage.entries) {
-                ins.runOnMainSync { LocaleHelper.change(activity,lang) }
+                ins.runOnMainSync { LocaleHelper.change(activity,lang); activity.refreshLanguage(lang) }
                 ins.waitForIdleSync()
                 for(width in listOf(130,164,200)) for(height in listOf(48,64)) for(state in listOf(
                     base,base.copy(end=now-60*60_000),base.copy(timerState="PAUSED"),base.copy(timerState="IDLE"),
-                    base.copy(busy=true),base.copy(lastState="FAILED"),base.copy(ready=false),base.copy(timerState="IDLE",ready=false))) {
+                    base.copy(busy=true),base.copy(lastState="FAILED"),base.copy(lastState="SEND_FAILED"),
+                    base.copy(lastState="UNCERTAIN"),base.copy(lastState="WAITING_RETRY"),
+                    base.copy(lastState="GAP"),base.copy(ready=false),base.copy(timerState="IDLE",ready=false))) {
                     ins.runOnMainSync {
                         val remote=FocusWidgets.renderCompact(c,126,state,now)
                         val view=remote.apply(activity,FrameLayout(activity))

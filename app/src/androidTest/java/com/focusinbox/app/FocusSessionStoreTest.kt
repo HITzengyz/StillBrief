@@ -115,6 +115,17 @@ class FocusSessionStoreTest {
             it.execSQL("DROP TABLE timer")
             it.execSQL("ALTER TABLE timer_v5 RENAME TO timer")
             it.execSQL("DELETE FROM meta WHERE name='roundNotes'")
+            it.execSQL("CREATE TABLE batches_v5 AS SELECT id,state,created,message,error,ids,target,roundId,instantKey FROM batches")
+            it.execSQL("DROP TABLE batches")
+            it.execSQL("CREATE TABLE batches(id INTEGER PRIMARY KEY AUTOINCREMENT,state TEXT NOT NULL,created INTEGER NOT NULL,message TEXT NOT NULL DEFAULT '',error TEXT NOT NULL DEFAULT '',ids TEXT NOT NULL DEFAULT '',target TEXT NOT NULL DEFAULT 'FEISHU',roundId INTEGER NOT NULL DEFAULT 0,instantKey TEXT NOT NULL DEFAULT '')")
+            it.execSQL("INSERT INTO batches SELECT * FROM batches_v5")
+            it.execSQL("DROP TABLE batches_v5")
+            it.execSQL("DROP TABLE message_rules")
+            it.execSQL("DROP TABLE focus_watch")
+            it.execSQL("DROP TABLE watch_hits")
+            it.execSQL("DROP TABLE presets")
+            it.execSQL("DROP TABLE active_preset")
+            it.execSQL("DROP TABLE widget_presets")
             it.version=5
         }
         db=Store(context,name,emptySet()) { DeliveryTarget.LOCAL }
@@ -317,7 +328,7 @@ class FocusSessionStoreTest {
             old.version=3
         }
         db=Store(context,name,emptySet()) { DeliveryTarget.LOCAL }
-        assertEquals(6,db.readableDatabase.version); assertEquals("IDLE",db.timer().state); assertTrue(db.timer().token>123)
+        assertEquals(7,db.readableDatabase.version); assertEquals("IDLE",db.timer().state); assertTrue(db.timer().token>123)
         assertEquals(0,count("latest").toInt()); assertEquals(listOf("history"),db.recent().map { it.body })
         assertEquals(DeliveryTarget.LOCAL,db.get(9001)!!.target); assertEquals("summary",db.get(9001)!!.message)
         assertEquals("FAILED",db.get(9002)!!.state); assertEquals("@error:ANALYSIS_INTERRUPTED",db.get(9002)!!.error)

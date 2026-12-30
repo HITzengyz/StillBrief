@@ -27,6 +27,7 @@ object NotificationCandidates {
         return genericTitle && pureSharing
     }
     fun eligible(n: Notice): Boolean {
+        if(n.forceKeep) return true
         if(sharingStatus(n)) return false
         if(n.kind in communicationKinds) return true
         return !placeholder(n.title,n.app) || !placeholder(n.body,n.app)

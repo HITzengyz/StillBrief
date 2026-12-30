@@ -5,8 +5,10 @@ internal class SettingsDraft {
     var ai: AiEditor? = null
     var delivery: DeliveryEditor? = null
     var filter: FilterEditor? = null
+    var watch: WatchEditor? = null
     var enableOnSave = false
     var returnTo = 2
+    var presetOrigin = 2
 }
 
 internal class AiEditor(val provider: Provider, val values: Map<Provider,AiConfig>, val expanded: Boolean,

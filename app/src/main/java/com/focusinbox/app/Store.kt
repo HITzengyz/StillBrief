@@ -6,11 +6,17 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-data class Batch(val id: Long, val state: String, val created: Long, val message: String, val error: String, val ids: String,val target: DeliveryTarget=DeliveryTarget.FEISHU,val roundId: Long=0,val roundStart: Long=0,val roundEnd: Long=0,val mode: FocusMode=FocusMode.SINGLE,val instantKey: String="")
-class Store(context: Context, databaseName: String = "inbox.db", private val legacyExcluded: Set<String> = Settings(context).excluded,private val targetProvider: ()->DeliveryTarget = { Settings(context).destination }) : SQLiteOpenHelper(context, databaseName, null, 6) {
-    companion object { private val lock = Any() }
+data class Batch(val id: Long, val state: String, val created: Long, val message: String, val error: String, val ids: String,val target: DeliveryTarget=DeliveryTarget.FEISHU,val roundId: Long=0,val roundStart: Long=0,val roundEnd: Long=0,val mode: FocusMode=FocusMode.SINGLE,val instantKey: String="",val watchNow: Boolean=false)
+class Store(context: Context, databaseName: String = "inbox.db", private val legacyExcluded: Set<String> = Settings(context).excluded,private val targetProvider: ()->DeliveryTarget = { Settings(context).destination }) : SQLiteOpenHelper(context, databaseName, null, 7) {
+    companion object {
+        private val lock = Any()
+        // Active pages refresh on committed changes, without polling the whole history.
+        @Volatile var revision=0L
+            private set
+    }
     private val appContext=context.applicationContext
-    private val columns="id,nkey,pkg,app,title,body,at,kind,hidden,summary,sourceTime,ongoing,channelId"
+    private val columns="id,nkey,pkg,app,title,body,at,kind,hidden,summary,sourceTime,ongoing,channelId,"+
+        "EXISTS(SELECT 1 FROM watch_hits WHERE noticeId=notices.id)"
     private val visible="NOT EXISTS (SELECT 1 FROM filters f WHERE f.pkg=notices.pkg AND (f.kind='app' OR (f.kind='body' AND f.value=notices.body) OR (f.kind='channel' AND f.value=notices.channelId)))"
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE notices(id INTEGER PRIMARY KEY AUTOINCREMENT, nkey TEXT NOT NULL, pkg TEXT NOT NULL, app TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, hidden INTEGER NOT NULL, summary INTEGER NOT NULL, sourceTime INTEGER NOT NULL DEFAULT 0, ongoing INTEGER NOT NULL DEFAULT 0, channelId TEXT NOT NULL DEFAULT '', fingerprint TEXT NOT NULL, batch INTEGER, roundId INTEGER NOT NULL DEFAULT 0)")
@@ -22,6 +28,14 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         createRounds(db)
         createFilters(db)
         createCodeNotifications(db)
+        createFocusTools(db)
+    }
+    private fun createFocusTools(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE batches ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE INDEX batches_attention ON batches(state,reviewed,instantKey)")
+        createMessageRules(db)
+        createWatchTables(db)
+        createPresets(db)
     }
     private fun createFilters(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE filters(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, pkg TEXT NOT NULL, app TEXT NOT NULL, value TEXT NOT NULL, UNIQUE(kind,pkg,value))")
@@ -35,7 +49,11 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         db.execSQL("CREATE TABLE code_notifications(nkey TEXT PRIMARY KEY,batchId INTEGER NOT NULL)")
     }
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        check(old in 1..5 && new==6) { "Unsupported database migration" }
+        check(old in 1..6 && new==7) { "Unsupported database migration" }
+        if(old<6) upgradeToSix(db,old)
+        createFocusTools(db)
+    }
+    private fun upgradeToSix(db: SQLiteDatabase,old: Int) {
         // Empty rounds are pruned, so older versions cannot reconstruct a session count.
         db.execSQL("ALTER TABLE timer ADD COLUMN completedRounds INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE timer ADD COLUMN noteIndex INTEGER NOT NULL DEFAULT -1")
@@ -84,10 +102,16 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
             } finally { db.endTransaction() }
         }
     }
-    data class Filter(val id: Long,val kind: String,val pkg: String,val app: String,val value: String)
+    data class Filter(val id: Long,val kind: String,val pkg: String,val app: String,val value: String) {
+        fun matches(n: Notice)=pkg==n.pkg && when(kind) {
+            "app" -> true
+            "body" -> value==n.body
+            "channel" -> value==n.channelId
+            else -> false
+        }
+    }
     fun filters(): List<Filter> = readableDatabase.rawQuery("SELECT id,kind,pkg,app,value FROM filters ORDER BY id DESC",null).use { c -> buildList { while(c.moveToNext()) add(Filter(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4))) } }
-    private fun matches(n: Notice,f: Filter): Boolean = f.pkg==n.pkg && when(f.kind) { "app" -> true; "body" -> f.value==n.body; "channel" -> f.value==n.channelId; else -> false }
-    fun isFiltered(n: Notice): Boolean = filters().any { matches(n,it) }
+    fun isFiltered(n: Notice): Boolean = filters().any { it.matches(n) }
     fun addFilter(kind: String,pkg: String,app: String,value: String=""): Boolean = synchronized(lock) {
         require(kind in setOf("app","body","channel"))
         require(kind!="channel" || value.isNotBlank())
@@ -98,7 +122,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.execSQL("DELETE FROM latest WHERE nkey IN (SELECT nkey FROM notices WHERE pkg IN (SELECT pkg FROM filters WHERE id=?))",arrayOf(id))
         writableDatabase.delete("filters","id=?",arrayOf(id.toString()))
     }
-    private fun notice(c: Cursor) = Notice(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4),c.getString(5),c.getLong(6),c.getString(7),c.getInt(8)==1,c.getInt(9)==1,sourceTime=c.getLong(10),ongoing=c.getInt(11)==1,channelId=c.getString(12))
+    private fun notice(c: Cursor) = Notice(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4),c.getString(5),c.getLong(6),c.getString(7),c.getInt(8)==1,c.getInt(9)==1,sourceTime=c.getLong(10),ongoing=c.getInt(11)==1,channelId=c.getString(12),forceKeep=c.getInt(13)==1)
     private fun readNotices(sql: String,args: Array<String>?=null): List<Notice> = readableDatabase.rawQuery(sql,args).use { c -> buildList { while(c.moveToNext()) add(notice(c)) } }
     fun visibleNotices(batch: Long): List<Notice> = readNotices("SELECT $columns FROM notices WHERE batch=? AND $visible ORDER BY id",arrayOf(batch.toString()))
     /** Claim and filter atomically. Later rule changes never mutate this already claimed list. */
@@ -107,30 +131,56 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         try {
             val from=if(autoRetry) "WAITING_RETRY" else "QUEUED"
             val to=if(autoRetry) "RETRY_ANALYZING" else "ANALYZING"
-            val result=if(transition(id,from,to)) visibleNotices(id) else null
+            val result=if(transition(id,from,to)) applyFeedback(visibleNotices(id),messageRules()) else null
             db.setTransactionSuccessful(); result
         } finally { db.endTransaction() }
     }
     fun removeLatest(key: String) = synchronized(lock) {
         writableDatabase.delete("latest","nkey=?",arrayOf(key))
         writableDatabase.delete("code_notifications","nkey=?",arrayOf(key))
+        writableDatabase.execSQL("UPDATE watch_hits SET activeKey=NULL WHERE activeKey=?",arrayOf(key))
     }
     /** The listener's acceptance timestamp is chosen under the same lock as round closing. */
     fun collect(n: Notice): Boolean = synchronized(lock) { insert(n.copy(at=System.currentTimeMillis())) }
-    fun insert(n: Notice): Boolean = transaction {
-        advanceLocked(n.at)
+    fun insert(n: Notice): Boolean = accept(n,n,false).collected
+    internal data class Intake(val collected: Boolean=false,val immediate: Long?=null)
+    internal fun receive(notice: Notice,latest: Notice,enabled: Boolean): Intake = synchronized(lock) {
+        accept(notice.copy(at=System.currentTimeMillis()),latest,enabled)
+    }
+    /** Deduplication, delivery and assignment to the round share a single transaction. */
+    internal fun accept(notice: Notice,latest: Notice,enabled: Boolean): Intake = transaction {
+        advanceLocked(notice.at)
         val t=timer()
-        if(t.state !in setOf("RUNNING","PAUSED") || t.roundId==0L || n.at<t.start || (t.state=="RUNNING" && n.at>=t.end) || isFiltered(n)) return@transaction false
+        if(t.state !in setOf("RUNNING","PAUSED") || t.roundId==0L || notice.at<t.start ||
+            (t.state=="RUNNING" && notice.at>=t.end) || isFiltered(notice)) return@transaction Intake()
         val db=writableDatabase
-        val prev=db.rawQuery("SELECT fingerprint FROM latest WHERE nkey=?",arrayOf(n.key)).use { if(it.moveToFirst()) it.getString(0) else null }
-        if(prev==n.fingerprint()) return@transaction false
+        val prev=db.rawQuery("SELECT fingerprint FROM latest WHERE nkey=?",arrayOf(notice.key)).use { if(it.moveToFirst()) it.getString(0) else null }
+        val fingerprint=notice.fingerprint()
+        if(prev==fingerprint) return@transaction Intake()
+        val current=latest.copy(at=notice.at)
+        val previous=previousHit(notice.key)
+        val watch=if(enabled) focusWatch(notice.at)?.takeIf {
+            it.accepts(current,t.start) && !isFiltered(current) && applyFeedback(listOf(current),messageRules()).isNotEmpty()
+        } else null
+        val signature=if(watch!=null || !previous.isNullOrEmpty()) current.copy(sourceTime=0).fingerprint() else ""
+        if(!previous.isNullOrEmpty() && previous==signature) return@transaction Intake()
+        // A previous muted line inside an expanded conversation must not silence a new reply.
+        val keywordRule=current.body!=notice.body && db.rawQuery("""SELECT 1 FROM message_rules
+            WHERE pkg=? AND keywords!='' AND (expiresAt=0 OR expiresAt>?) LIMIT 1""",
+            arrayOf(notice.pkg,notice.at.toString())).use { it.moveToFirst() }
+        val n=if(watch!=null || previous!=null || keywordRule) current else notice
+        if(n!==notice && isFiltered(n)) return@transaction Intake()
         val v=ContentValues().apply {
             put("nkey",n.key); put("pkg",n.pkg); put("app",n.app); put("title",n.title); put("body",n.body)
-            put("ongoing",if(n.ongoing) 1 else 0); put("channelId",n.channelId); put("sourceTime",n.sourceTime); put("at",n.at); put("kind",n.kind); put("hidden",if(n.hidden) 1 else 0); put("summary",if(n.summary) 1 else 0); put("fingerprint",n.fingerprint()); put("roundId",t.roundId)
+            put("ongoing",if(n.ongoing) 1 else 0); put("channelId",n.channelId); put("sourceTime",n.sourceTime); put("at",n.at); put("kind",n.kind); put("hidden",if(n.hidden) 1 else 0); put("summary",if(n.summary) 1 else 0); put("fingerprint",fingerprint); put("roundId",t.roundId)
         }
-        db.insertOrThrow("notices",null,v)
-        db.execSQL("INSERT OR REPLACE INTO latest(nkey,fingerprint) VALUES(?,?)",arrayOf(n.key,n.fingerprint()))
-        true
+        val id=db.insertOrThrow("notices",null,v)
+        db.execSQL("INSERT OR REPLACE INTO latest(nkey,fingerprint) VALUES(?,?)",arrayOf(n.key,fingerprint))
+        if(previous!=null) advanceHit(n.key,watch!=null)
+        val immediate=if(watch!=null) recordHit(id,n,signature,t.roundId,
+            if(watch.immediate) watch.text(n) else null,focusTarget()) else null
+        if(immediate!=null) revision++
+        Intake(true,immediate)
     }
     /** Codes get their own ready-to-send record; the active focus window is never changed. */
     fun queueCode(n: Notice,code: String,language: UiLanguage): Long? = transaction {
@@ -157,23 +207,65 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.execSQL("INSERT OR REPLACE INTO code_notifications VALUES(?,?)",arrayOf(n.key,id))
         id
     }
-    private val batchColumns="b.id,b.state,b.created,b.message,b.error,b.ids,b.target,b.roundId,COALESCE(r.startAt,0),COALESCE(r.endAt,0),COALESCE(r.mode,'SINGLE'),b.instantKey"
+    private val batchColumns="b.id,b.state,b.created,b.message,b.error,b.ids,b.target,b.roundId,COALESCE(r.startAt,0),COALESCE(r.endAt,0),COALESCE(r.mode,'SINGLE'),b.instantKey,"+
+        "EXISTS(SELECT 1 FROM watch_hits WHERE batchId=b.id)"
     private val batchJoin="batches b LEFT JOIN focus_rounds r ON r.id=b.roundId"
-    private fun batch(c: Cursor)=Batch(c.getLong(0),c.getString(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),DeliveryTarget.fromStored(c.getString(6)),c.getLong(7),c.getLong(8),c.getLong(9),FocusMode.fromStored(c.getString(10)),c.getString(11))
+    private fun batch(c: Cursor)=Batch(c.getLong(0),c.getString(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),DeliveryTarget.fromStored(c.getString(6)),c.getLong(7),c.getLong(8),c.getLong(9),FocusMode.fromStored(c.getString(10)),c.getString(11),c.getInt(12)==1)
     data class FocusCheck(val at: Long, val count: Int, val batch: Batch?)
     /** An empty round is still a check, never a network job. Instant codes use a separate route. */
     fun lastFocusCheck(): FocusCheck? = synchronized(lock) {
         val emptyAt=readableDatabase.rawQuery("SELECT value FROM meta WHERE name='lastEmptyCheck'",null)
             .use { if(it.moveToFirst()) it.getLong(0) else 0L }
         val latest=readableDatabase.rawQuery(
-            "SELECT $batchColumns,(SELECT COUNT(*) FROM notices WHERE batch=b.id) FROM $batchJoin WHERE b.instantKey='' ORDER BY b.id DESC LIMIT 1",null
-        ).use { if(it.moveToFirst()) FocusCheck(it.getLong(2),it.getInt(12),batch(it)) else null }
+            "SELECT $batchColumns,(SELECT COUNT(*) FROM notices WHERE batch=b.id) AS noticeCount FROM $batchJoin WHERE b.instantKey='' AND NOT EXISTS (SELECT 1 FROM watch_hits WHERE batchId=b.id) ORDER BY b.id DESC LIMIT 1",null
+        ).use { if(it.moveToFirst()) FocusCheck(it.getLong(2),it.getInt(it.getColumnIndexOrThrow("noticeCount")),batch(it)) else null }
         if(emptyAt>(latest?.at ?: 0L)) FocusCheck(emptyAt,0,null) else latest
+    }
+    private val needsReview="b.instantKey='' AND b.reviewed=0 AND b.state IN ('FAILED','SEND_FAILED','UNCERTAIN','WAITING_RETRY')"
+    data class FocusReport(val latest: FocusCheck?, val issue: Batch?, val count: Int, val gapAt: Long?, val busy: Boolean) {
+        val status: String get() = issue?.state ?: if(gapAt!=null) "GAP" else when(latest?.batch?.state) {
+            "DONE" -> "DONE"
+            "EMPTY" -> "EMPTY"
+            null -> if(latest==null) "" else "NO_NEW"
+            else -> ""
+        }
+    }
+    /** The newest check, outstanding actions and live work are independent. History has a display limit. */
+    fun focusReport(): FocusReport = synchronized(lock) {
+        val (count,id)=readableDatabase.rawQuery("""
+            SELECT COUNT(*),COALESCE(MAX(CASE WHEN b.state!='WAITING_RETRY' THEN b.id END),MAX(b.id))
+            FROM batches b WHERE $needsReview
+        """,null).use { it.moveToFirst(); it.getInt(0) to it.getLong(1) }
+        val gap=readableDatabase.rawQuery("SELECT value FROM meta WHERE name='listenerGap'",null)
+            .use { if(it.moveToFirst()) it.getLong(0) else null }
+        val busy=readableDatabase.rawQuery("""
+            SELECT 1 FROM batches b WHERE instantKey='' AND state IN ('QUEUED','ANALYZING','RETRY_ANALYZING','READY','SENDING')
+            AND NOT EXISTS (SELECT 1 FROM watch_hits WHERE batchId=b.id) LIMIT 1
+        """,null).use { it.moveToFirst() }
+        FocusReport(lastFocusCheck(),if(count>0) get(id) else null,count,gap,busy)
+    }
+    fun pendingReview()=readBatches("SELECT $batchColumns FROM $batchJoin WHERE $needsReview ORDER BY b.id DESC")
+    fun markReviewed(id: Long) = synchronized(lock) {
+        writableDatabase.execSQL("UPDATE batches SET reviewed=1 WHERE id=? AND state IN ('FAILED','SEND_FAILED','UNCERTAIN')",arrayOf(id))
+        revision++
+    }
+    /** Only record observed loss of the listener during an open collection window. */
+    fun listenerInterrupted(now: Long=System.currentTimeMillis()) = synchronized(lock) {
+        val t=timer()
+        if(t.state=="PAUSED" || (t.state=="RUNNING" && (t.end>now || t.mode==FocusMode.LOOP))) {
+            writableDatabase.execSQL("INSERT OR REPLACE INTO meta(name,value) VALUES('listenerGap',?)",arrayOf(now.toString()))
+            revision++
+        }
+    }
+    fun acknowledgeGap(at: Long) = synchronized(lock) {
+        writableDatabase.delete("meta","name='listenerGap' AND value=?",arrayOf(at.toString()))
+        revision++
     }
     fun batches(): List<Batch> = readBatches("SELECT $batchColumns FROM $batchJoin ORDER BY b.id DESC LIMIT 80")
     fun hasPendingSummary(roundId: Long): Boolean = readableDatabase.rawQuery(
-        """SELECT 1 FROM batches WHERE roundId=? AND state IN
-           ('QUEUED','ANALYZING','WAITING_RETRY','RETRY_ANALYZING','READY','SENDING') LIMIT 1""",
+        """SELECT 1 FROM batches b WHERE roundId=? AND state IN
+           ('QUEUED','ANALYZING','WAITING_RETRY','RETRY_ANALYZING','READY','SENDING')
+           AND NOT EXISTS (SELECT 1 FROM watch_hits WHERE batchId=b.id) LIMIT 1""",
         arrayOf(roundId.toString())
     ).use { it.moveToFirst() }
     fun claimableBatches(): List<Batch> = readBatches("SELECT $batchColumns FROM $batchJoin WHERE b.state IN ('QUEUED','WAITING_RETRY','READY') ORDER BY b.id")
@@ -188,25 +280,32 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         if(t.state !in setOf("RUNNING","PAUSED")) return@transaction null
         snapshotLocked(t.roundId,now) ?: writableDatabase.rawQuery("SELECT id FROM batches WHERE roundId=? AND state IN ('QUEUED','ANALYZING','WAITING_RETRY','RETRY_ANALYZING') ORDER BY id DESC LIMIT 1",arrayOf(t.roundId.toString())).use { if(it.moveToFirst()) it.getLong(0) else null }
     }
+    fun focusTarget()=activePreset()?.target ?: targetProvider()
     private fun snapshotLocked(round: Long,now: Long): Long? {
         val db=writableDatabase
         val has=db.rawQuery("SELECT 1 FROM notices WHERE roundId=? AND batch IS NULL AND $visible LIMIT 1",arrayOf(round.toString())).use { it.moveToFirst() }
         if(!has) return null
-        val id=db.insertOrThrow("batches",null,ContentValues().apply { put("state","QUEUED"); put("created",now); put("target",targetProvider().name); put("roundId",round) })
+        val id=db.insertOrThrow("batches",null,ContentValues().apply { put("state","QUEUED"); put("created",now); put("target",focusTarget().name); put("roundId",round) })
         db.execSQL("UPDATE notices SET batch=? WHERE roundId=? AND batch IS NULL",arrayOf(id,round))
+        revision++
         return id
+    }
+    fun noticeCount(batch: Long,visibleOnly: Boolean=false): Int {
+        val condition=if(visibleOnly) " AND $visible" else ""
+        return readableDatabase.rawQuery("SELECT COUNT(*) FROM notices WHERE batch=?$condition",arrayOf(batch.toString()))
+            .use { it.moveToFirst(); it.getInt(0) }
     }
     fun notices(batch: Long): List<Notice> = readNotices("SELECT $columns FROM notices WHERE batch=? ORDER BY id",arrayOf(batch.toString()))
     fun transition(id: Long, from: String, to: String, message: String?=null, error: String="", ids: String?=null): Boolean = synchronized(lock) {
         val v=ContentValues().apply { put("state",to); put("error",error); message?.let { put("message",it) }; ids?.let { put("ids",it) } }
-        writableDatabase.update("batches",v,"id=? AND state=?",arrayOf(id.toString(),from))==1
+        (writableDatabase.update("batches",v,"id=? AND state=?",arrayOf(id.toString(),from))==1).also { if(it) revision++ }
     }
     fun retry(id: Long,target: DeliveryTarget?=null): Boolean = synchronized(lock) {
         val b=get(id) ?: return@synchronized false
-        if(b.instantKey.isNotEmpty() && target!=null && target!=DeliveryTarget.FEISHU) return@synchronized false
+        if((b.watchNow || b.instantKey.isNotEmpty()) && target!=null && target!=b.target) return@synchronized false
         val next=when(b.state) { "FAILED" -> "QUEUED"; "SEND_FAILED","UNCERTAIN" -> "READY"; else -> return@synchronized false }
-        val values=ContentValues().apply { put("state",next); put("error",""); if(target!=null) put("target",target.name) }
-        writableDatabase.update("batches",values,"id=? AND state=?",arrayOf(id.toString(),b.state))==1
+        val values=ContentValues().apply { put("state",next); put("error",""); put("reviewed",0); if(target!=null) put("target",target.name) }
+        (writableDatabase.update("batches",values,"id=? AND state=?",arrayOf(id.toString(),b.state))==1).also { if(it) revision++ }
     }
     fun recover() = synchronized(lock) {
         writableDatabase.execSQL("UPDATE batches SET state='WAITING_RETRY' WHERE state='RETRY_ANALYZING'")
@@ -218,17 +317,20 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     fun apps(): List<Pair<String,String>> = readableDatabase.rawQuery("SELECT pkg,MAX(app) FROM notices GROUP BY pkg ORDER BY MAX(app)",null).use { c -> buildList { while(c.moveToNext()) add(c.getString(0) to c.getString(1)) } }
     fun prune() = synchronized(lock) {
         val cutoff=System.currentTimeMillis()-30L*24*60*60*1000
-        writableDatabase.execSQL("DELETE FROM meta WHERE name='lastEmptyCheck' AND CAST(value AS INTEGER)<?",arrayOf(cutoff))
+        writableDatabase.execSQL("DELETE FROM meta WHERE name IN ('lastEmptyCheck','listenerGap') AND CAST(value AS INTEGER)<?",arrayOf(cutoff))
         writableDatabase.execSQL("DELETE FROM notices WHERE batch IN (SELECT id FROM batches WHERE state IN ('DONE','EMPTY') AND created<?)",arrayOf(cutoff))
         writableDatabase.execSQL("DELETE FROM batches WHERE state IN ('DONE','EMPTY') AND created<?",arrayOf(cutoff))
         writableDatabase.execSQL("DELETE FROM code_notifications WHERE batchId NOT IN (SELECT id FROM batches)")
+        writableDatabase.execSQL("DELETE FROM watch_hits WHERE noticeId NOT IN (SELECT id FROM notices)")
+        writableDatabase.execSQL("DELETE FROM focus_watch WHERE expiresAt>0 AND expiresAt<=?",arrayOf(System.currentTimeMillis()))
+        writableDatabase.execSQL("DELETE FROM message_rules WHERE expiresAt>0 AND expiresAt<?",arrayOf(cutoff))
         writableDatabase.execSQL("DELETE FROM focus_rounds WHERE closed=1 AND NOT EXISTS (SELECT 1 FROM batches WHERE roundId=focus_rounds.id)")
     }
     fun clear(): Boolean = synchronized(lock) {
         val busy=readableDatabase.rawQuery("SELECT 1 FROM batches WHERE state IN ('ANALYZING','RETRY_ANALYZING','SENDING') LIMIT 1",null).use { it.moveToFirst() }
         if(busy) return@synchronized false
         writableDatabase.beginTransaction()
-        try { writableDatabase.execSQL("DELETE FROM meta WHERE name='lastEmptyCheck'"); writableDatabase.execSQL("DELETE FROM code_notifications"); writableDatabase.execSQL("DELETE FROM notices"); writableDatabase.execSQL("DELETE FROM latest"); writableDatabase.execSQL("DELETE FROM batches"); writableDatabase.execSQL("DELETE FROM focus_rounds WHERE id<>(SELECT roundId FROM timer WHERE id=1)"); writableDatabase.setTransactionSuccessful() } finally { writableDatabase.endTransaction() }; true
+        try { writableDatabase.execSQL("DELETE FROM meta WHERE name IN ('lastEmptyCheck','listenerGap')"); writableDatabase.execSQL("DELETE FROM watch_hits"); writableDatabase.execSQL("DELETE FROM code_notifications"); writableDatabase.execSQL("DELETE FROM notices"); writableDatabase.execSQL("DELETE FROM latest"); writableDatabase.execSQL("DELETE FROM batches"); writableDatabase.execSQL("DELETE FROM focus_rounds WHERE id<>(SELECT roundId FROM timer WHERE id=1)"); writableDatabase.setTransactionSuccessful() } finally { writableDatabase.endTransaction() }; true
     }
     data class Timer(val state: String,val end: Long,val remaining: Long,val token: Long,val start: Long=0,val mode: FocusMode=FocusMode.SINGLE,val interval: Long=1500000,val roundId: Long=0,
         val completedRounds: Long=0,val noteIndex: Int=-1)
@@ -245,15 +347,16 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         return draw.index
     }
     private fun newRound(start: Long,end: Long,mode: FocusMode,interval: Long): Long = writableDatabase.insertOrThrow("focus_rounds",null,ContentValues().apply { put("startAt",start); put("endAt",end); put("mode",mode.name); put("intervalMs",interval) })
-    private fun <T> transaction(action: ()->T): T = synchronized(lock) {
+    internal fun <T> transaction(action: ()->T): T = synchronized(lock) {
         val db=writableDatabase; db.beginTransaction()
         try { val result=action(); db.setTransactionSuccessful(); result } finally { db.endTransaction() }
     }
-    fun startFocus(minutes: Int,mode: FocusMode,now: Long=System.currentTimeMillis()): Timer = transaction {
+    fun startFocus(minutes: Int,mode: FocusMode,now: Long=System.currentTimeMillis(),preset: FocusPreset?=null): Timer = transaction {
+        require(preset==null || (preset.minutes==minutes && preset.mode==mode))
         require(minutes in 1..180)
         advanceLocked(now)
         val t=timer()
-        if(t.state=="RUNNING") return@transaction t
+        if(t.state=="RUNNING" || (preset!=null && t.state=="PAUSED")) return@transaction t
         if(t.state=="PAUSED") {
             val resumed=t.copy(state="RUNNING",end=now+t.remaining,token=nextToken(t,now))
             writableDatabase.execSQL("UPDATE focus_rounds SET endAt=? WHERE id=?",arrayOf(resumed.end,t.roundId))
@@ -261,6 +364,8 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         }
         writableDatabase.execSQL("DELETE FROM notices WHERE batch IS NULL")
         writableDatabase.execSQL("DELETE FROM latest")
+        writableDatabase.execSQL("UPDATE watch_hits SET activeKey=NULL WHERE activeKey IS NOT NULL")
+        setActivePreset(preset)
         val duration=minutes*60_000L
         val round=newRound(now,now+duration,mode,duration)
         val started=Timer("RUNNING",now+duration,duration,nextToken(t,now),now,mode,duration,round,noteIndex=nextNote(writableDatabase,t.noteIndex))
@@ -290,6 +395,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         if(expectedToken!=null && t.token!=expectedToken) return@transaction false
         if(t.state !in setOf("RUNNING","PAUSED")) return@transaction false
         closeRound(t,now)
+        setActivePreset(null)
         writeTimer(t.copy(state="IDLE",end=0,remaining=0,token=nextToken(t,now),roundId=0,start=0))
         true
     }
@@ -300,19 +406,33 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.execSQL("DELETE FROM notices WHERE roundId=? AND batch IS NULL",arrayOf(t.roundId))
         val removed=writableDatabase.delete("focus_rounds","id=? AND NOT EXISTS (SELECT 1 FROM batches WHERE roundId=focus_rounds.id)",
             arrayOf(t.roundId.toString()))
-        if(removed>0) writableDatabase.execSQL("INSERT OR REPLACE INTO meta(name,value) VALUES('lastEmptyCheck',?)",arrayOf(end.toString()))
+        if(removed>0 || !readableDatabase.rawQuery("""SELECT 1 FROM batches b WHERE b.roundId=?
+            AND NOT EXISTS (SELECT 1 FROM watch_hits WHERE batchId=b.id) LIMIT 1""",arrayOf(t.roundId.toString())).use { it.moveToFirst() })
+            recordEmpty(end)
+        writableDatabase.delete("focus_watch","expiresAt=0 OR expiresAt<=?",arrayOf(end.toString()))
+        // The same system notification can retain an expanded transcript across automatic rounds.
         writableDatabase.execSQL("DELETE FROM latest")
+    }
+    private fun recordEmpty(end: Long) {
+        writableDatabase.execSQL("INSERT OR REPLACE INTO meta(name,value) VALUES('lastEmptyCheck',?)",arrayOf(end.toString()))
+        revision++
     }
     private fun advanceLocked(now: Long): Boolean {
         val t=timer()
         if(t.state!="RUNNING" || t.end>now) return false
         closeRound(t,t.end)
-        if(t.mode==FocusMode.SINGLE) writeTimer(t.copy(state="IDLE",end=0,remaining=0,token=nextToken(t,now),start=0,roundId=0,completedRounds=t.completedRounds+1))
-        else {
+        if(t.mode==FocusMode.SINGLE) {
+            setActivePreset(null)
+            writeTimer(t.copy(state="IDLE",end=0,remaining=0,token=nextToken(t,now),start=0,roundId=0,completedRounds=t.completedRounds+1))
+        } else {
             // All skipped windows are empty: capture and closing share this transaction lock.
             val interval=t.interval.coerceAtLeast(60_000L)
             val skipped=(now-t.end)/interval
             val start=t.end+skipped*interval
+            if(skipped>0) {
+                recordEmpty(start)
+                writableDatabase.delete("focus_watch","expiresAt>0 AND expiresAt<=?",arrayOf(start.toString()))
+            }
             val end=start+interval
             val round=newRound(start,end,t.mode,interval)
             writeTimer(Timer("RUNNING",end,end-now,nextToken(t,now),start,t.mode,interval,round,
@@ -333,5 +453,8 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         writableDatabase.execSQL("UPDATE focus_rounds SET endAt=? WHERE id=?",arrayOf(next.end,t.roundId))
         writeTimer(next); next
     }
+    fun previewSample(): List<Notice> = readNotices("""SELECT $columns FROM notices
+        WHERE (batch IS NULL OR batch IN (SELECT id FROM batches WHERE instantKey='')) AND $visible
+        ORDER BY id DESC LIMIT 100""")
     fun recent(): List<Notice> = readNotices("SELECT $columns FROM notices WHERE $visible ORDER BY id DESC LIMIT 120")
 }

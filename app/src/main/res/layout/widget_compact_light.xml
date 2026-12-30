@@ -15,7 +15,7 @@
         <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="18dp"
             android:textSize="12sp" android:textColor="@color/sb_light_secondary"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="1sp"
-            android:includeFontPadding="false" android:gravity="start|center_vertical" android:maxLines="1" />
+            android:includeFontPadding="false" android:gravity="start|center_vertical" android:maxLines="1" android:ellipsize="end" />
     </LinearLayout>
     <Button android:id="@+id/widget_primary" android:layout_width="48dp" android:layout_height="48dp"
         android:textSize="14sp" android:textColor="@color/sb_light_on_accent"

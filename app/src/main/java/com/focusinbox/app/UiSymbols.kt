@@ -94,6 +94,7 @@ object UiSymbols {
                     "pulse" -> lines(2f,12f,7f,12f,10f,4f,14f,20f,17f,12f,22f,12f)
                     "plus" -> { lines(12f,5f,12f,19f); lines(5f,12f,19f,12f) }
                     "back" -> { lines(14f, 5f, 7f, 12f, 14f, 19f); lines(7f, 12f, 21f, 12f) }
+                    "up" -> lines(6f, 15f, 12f, 9f, 18f, 15f)
                     "down" -> lines(6f, 9f, 12f, 15f, 18f, 9f)
                     "moon" -> drawPath(Path().apply {
                         moveTo(20.5f, 14.2f)

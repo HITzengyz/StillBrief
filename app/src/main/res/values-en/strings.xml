@@ -45,7 +45,6 @@
     <string name="confirm">OK</string>
     <string name="close">Close</string>
     <string name="delete">Delete</string>
-    <string name="exclude">Exclude</string>
     <string name="hide">Hide</string>
     <string name="duration_invalid">Enter a whole number from 1 to 180.</string>
     <string name="duration_changed">Remaining time updated. Running or paused state is unchanged.</string>
@@ -144,8 +143,6 @@
     <string name="back_settings">Back to settings</string>
     <string name="no_apps">No apps collected yet. Grant notification access first.</string>
     <string name="choose_app_title">Choose an app (exclude all notifications)</string>
-    <string name="exclude_app_title">Stop collecting all notifications from %1$s?</string>
-    <string name="exclude_app_help">This excludes every notification from this app. To hide just one system message, choose a same-body rule on its notification card.</string>
     <string name="filter_kind_app">Entire app</string>
     <string name="filter_kind_body">Same body · any title</string>
     <string name="filter_kind_channel">Same channel</string>
@@ -237,11 +234,8 @@
     <string name="local_dnd_help">Keep other apps’ notifications enabled. Allow %1$s through Do Not Disturb and send a test alert.</string>
     <string name="local_dnd_settings">Open Do Not Disturb settings</string>
     <string name="local_dnd_missing">This shortcut is unavailable. Search system settings for Do Not Disturb.</string>
-    <string name="batch_destination">Destination: %1$s</string>
-    <string name="batch_detail_title">Batch #%1$d</string>
     <string name="batch_missing">This batch no longer exists or has been cleared.</string>
     <string name="retry_uncertain_target">%1$s may already have received the last summary. Retrying could create a duplicate.</string>
-    <string name="retry_change_target">This retry will use %1$s instead of %2$s.</string>
     <string name="retry_same_target">This retry keeps this batch’s destination: %1$s.</string>
     <string name="error_local_notifications_disabled">Enable local notifications and the summary channel, then retry manually.</string>
     <string name="error_local_send_failed">The local reminder could not be posted. Check notification settings and retry.</string>
@@ -262,7 +256,6 @@
     <string name="focus_mode_single">Single</string>
     <string name="focus_mode_loop">Auto-repeat</string>
     <string name="focus_loop_running">Loop focus · %1$d minutes per round · next round starts at zero</string>
-    <string name="batch_focus_window">Focus window: %1$s — %2$s</string>
     <string name="focus_window_open">Round in progress</string>
     <string name="focus_mode_menu_label">%1$s ▾</string>
     <string name="focus_mode_menu_description">Focus mode: %1$s. Tap to change.</string>

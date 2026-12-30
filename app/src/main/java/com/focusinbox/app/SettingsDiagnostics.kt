@@ -91,7 +91,7 @@ internal fun MainActivity.diagnosticsPage() {
         val next=group()
         val line=row(next)
         label(tr(issue.reason),15f,true,line).apply {
-            setTextColor(palette.error); layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+            setTextColor(if(issue.reason==R.string.prefs_waiting_retry) palette.waiting else palette.error); layoutParams=LinearLayout.LayoutParams(0,-2,1f)
         }
         quietAction(tr(issue.action),line,"arrow") { issue.open() }.apply {
             textSize=14f; minWidth=0; setPadding(dp(6),0,0,0)
