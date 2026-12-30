@@ -21,7 +21,8 @@ internal fun NoticeMatch.mentioned(n: Notice): Boolean {
     val text=n.body.replace('＠','@')
     return mentionsMe.containsMatchIn(text) || words.any {
         val name=it.trimStart('@','＠').trim()
-        name.isNotEmpty() && text.contains("@$name",ignoreCase=true)
+        name.isNotEmpty() && Regex("""(?<![A-Za-z0-9_])@"""+Regex.escape(name)+"""(?![\p{L}\p{N}_])""",
+            RegexOption.IGNORE_CASE).containsMatchIn(text)
     }
 }
 

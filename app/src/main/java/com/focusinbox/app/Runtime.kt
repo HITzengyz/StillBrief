@@ -94,7 +94,8 @@ class BatchWorker(c: Context,p: WorkerParameters) : Worker(c,p) {
                 }
             }
             b=db.get(id)?:return Result.success()
-            if(b.state=="READY" && db.transition(id,"READY","SENDING")) {
+            val manual=inputData.getBoolean("manual",false)
+            if(b.state=="READY" && db.claimDelivery(b,manual)) {
                 try {
                     val sent=if(b.instantKey.isNotEmpty()) {
                         CodeDelivery.send(b,s)
@@ -102,7 +103,7 @@ class BatchWorker(c: Context,p: WorkerParameters) : Worker(c,p) {
                     } else {
                         val config=frozen ?: s.snapshot(b.target)
                         demand(s.enabled && config.enabled,ErrorCode.CLOUD_DISABLED)
-                        if(b.urgentNow && !inputData.getBoolean("manual",false)) demand(s.urgentAlerts,ErrorCode.CLOUD_DISABLED)
+                        if(b.urgentNow && !manual) demand(s.urgentAlerts,ErrorCode.CLOUD_DISABLED)
                         DeliveryDispatcher.send(b,config,
                             local={ batchId,message,language -> LocalNotifier.post(applicationContext,batchId,message,language,urgent=b.urgentNow) },
                             feishu={ snapshot,message -> Network.send(snapshot,message) })
@@ -133,10 +134,10 @@ object TimerEngine {
         TimerBackupJob.cancel(c,token)
         WorkManager.getInstance(c).cancelUniqueWork("focus-timer-$token")
     }
-    @Synchronized fun start(c: Context,durationMinutes: Int?=null) {
+    @Synchronized fun start(c: Context,durationMinutes: Int?=null,expectedToken: Long?=null) {
         val old=Store(c).use { it.timer() }
         val s=Settings(c)
-        val t=Store(c).use { it.startFocus(durationMinutes ?: s.minutes,s.focusMode,limit=s.focusLimit) }
+        val t=Store(c).use { it.startFocus(durationMinutes ?: s.minutes,s.focusMode,limit=s.focusLimit,expectedToken=expectedToken) }
         if(old.token!=t.token) cancel(c,old.token)
         schedule(c,t); BatchEngine.resume(c); FocusWidgets.refresh(c)
     }

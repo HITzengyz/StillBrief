@@ -167,15 +167,41 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     fun collect(n: Notice): Boolean = synchronized(lock) { insert(n.copy(at=System.currentTimeMillis())) }
     fun insert(n: Notice): Boolean = accept(n,n,false).collected
     internal data class Intake(val collected: Boolean=false,val immediate: Long?=null,val urgentId: Long?=null)
-    internal fun receive(notice: Notice,latest: Notice,enabled: Boolean,urgentNames: Set<String>?=null): Intake = synchronized(lock) {
-        accept(notice.copy(at=System.currentTimeMillis()),latest,enabled,urgentNames)
+    internal fun receive(notice: Notice,latest: Notice,enabled: Boolean,urgentNames: Set<String>?,
+                         transcript: List<NotificationParser.ChatLine>): Intake = synchronized(lock) {
+        accept(notice.copy(at=System.currentTimeMillis()),latest,enabled,urgentNames,transcript)
+    }
+    /** MessagingStyle may repeat a conversation's history even when only one line is new. */
+    private fun inWindow(n: Notice,t: Timer,lines: List<NotificationParser.ChatLine>): Notice? {
+        if(lines.none { it.time>0 }) return n
+        val scope="roundId=? AND nkey=? AND batch IS NOT NULL"
+        val args=arrayOf(t.roundId.toString(),n.key)
+        val last=readableDatabase.rawQuery("SELECT MAX(sourceTime) FROM notices WHERE $scope",args)
+            .use { it.moveToFirst(); it.getLong(0) }
+        // Several updates can share a timestamp. Compare the actual lines at that boundary.
+        val seen=if(last>0 && lines.any { it.time==last }) readableDatabase.rawQuery(
+            "SELECT body FROM notices WHERE $scope AND sourceTime=?",args+last.toString()
+        ).use { rows -> buildSet { while(rows.moveToNext()) addAll(rows.getString(0).lines()) } }
+        else emptySet()
+        val fresh=lines.filter { line ->
+            line.time<=0 || line.time>=t.start && (line.time>last || line.time==last && line.text !in seen)
+        }
+        if(fresh.isEmpty()) return null
+        val time=fresh.maxOf { it.time }.takeIf { it>0 } ?: n.sourceTime
+        if(fresh.size==lines.size) return n.copy(sourceTime=time)
+        // Collapsed previews and expanded text can still contain discarded lines.
+        val body=fresh.joinToString("\n") { it.text }
+        return n.copy(body=body,hidden=fresh.any { it.media } || NotificationCandidates.placeholder(body),sourceTime=time)
     }
     /** Deduplication, delivery and assignment to the round share a single transaction. */
-    internal fun accept(notice: Notice,latest: Notice,enabled: Boolean,urgentNames: Set<String>?=null): Intake = transaction {
-        advanceLocked(notice.at)
+    internal fun accept(incoming: Notice,latest: Notice,enabled: Boolean,urgentNames: Set<String>?=null,
+                        transcript: List<NotificationParser.ChatLine> = emptyList()): Intake = transaction {
+        advanceLocked(incoming.at)
         val t=timer()
-        if(t.state !in setOf("RUNNING","PAUSED") || t.roundId==0L || notice.at<t.start ||
-            (t.state=="RUNNING" && notice.at>=t.end) || isFiltered(notice)) return@transaction Intake()
+        if(t.state !in setOf("RUNNING","PAUSED") || t.roundId==0L || incoming.at<t.start ||
+            (t.state=="RUNNING" && incoming.at>=t.end)) return@transaction Intake()
+        val notice=inWindow(incoming,t,transcript) ?: return@transaction Intake()
+        if(isFiltered(notice)) return@transaction Intake()
         val db=writableDatabase
         val prev=db.rawQuery("SELECT fingerprint FROM latest WHERE nkey=?",arrayOf(notice.key)).use { if(it.moveToFirst()) it.getString(0) else null }
         val fingerprint=notice.fingerprint()
@@ -229,6 +255,20 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         revision++
         batch
     }
+    /** A confirmed alert can sit in the system queue after the model finishes. */
+    internal fun claimDelivery(b: Batch,manual: Boolean,now: Long=System.currentTimeMillis()): Boolean {
+        if(!b.urgentNow || manual) return transition(b.id,"READY","SENDING")
+        return transaction {
+            if(!transition(b.id,"READY","SENDING")) return@transaction false
+            val t=timer()
+            val blocked=applyFeedback(visibleNotices(b.id),messageRules()).isEmpty()
+            val paused=t.state=="PAUSED" && t.roundId==b.roundId && !t.due(now)
+            if(!blocked && !paused) return@transaction true
+            if(!deferUrgent(b.id,now)) transition(b.id,"SENDING","EMPTY",message="",ids="")
+            false
+        }
+    }
+
     /** Only a definite failure can return to an open round. Unknown Feishu delivery stays reviewable. */
     internal fun deferUrgent(batchId: Long,now: Long=System.currentTimeMillis()): Boolean=transaction {
         val b=get(batchId) ?: return@transaction false
@@ -310,7 +350,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
     /** Only record observed loss of the listener during an open collection window. */
     fun listenerInterrupted(now: Long=System.currentTimeMillis()) = synchronized(lock) {
         val t=timer()
-        if(t.state=="PAUSED" || (t.state=="RUNNING" && (t.end>now || t.mode==FocusMode.LOOP))) {
+        if(t.state!="IDLE" && now<t.sessionEnd) {
             writableDatabase.execSQL("INSERT OR REPLACE INTO meta(name,value) VALUES('listenerGap',?)",arrayOf(now.toString()))
             revision++
         }
@@ -400,6 +440,13 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         val completedRounds: Long=0,val noteIndex: Int=-1,val maxRounds: Long=0,val stopAt: Long=0,
         val clipped: Long=0) {
         val alarmAt get()=when(state) { "RUNNING" -> end; "PAUSED" -> stopAt; else -> 0L }
+        val sessionEnd: Long get()=when {
+            stopAt>0 -> stopAt
+            state=="PAUSED" -> Long.MAX_VALUE
+            mode==FocusMode.SINGLE -> end
+            maxRounds>0 -> end+(maxRounds-completedRounds-1).coerceAtLeast(0)*interval.coerceAtLeast(60_000L)
+            else -> Long.MAX_VALUE
+        }
         fun due(now: Long)=alarmAt>0 && alarmAt<=now
         // Preserve any unelapsed portion cut off by the deadline, in case it is later removed.
         fun withRemaining(now: Long,duration: Long): Timer {
@@ -424,11 +471,14 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         val db=writableDatabase; db.beginTransaction()
         try { val result=action(); db.setTransactionSuccessful(); result } finally { db.endTransaction() }
     }
-    fun startFocus(minutes: Int,mode: FocusMode,now: Long=System.currentTimeMillis(),preset: FocusPreset?=null,limit: FocusLimit=preset?.limit ?: FocusLimit()): Timer = transaction {
+    fun startFocus(minutes: Int,mode: FocusMode,now: Long=System.currentTimeMillis(),preset: FocusPreset?=null,limit: FocusLimit=preset?.limit ?: FocusLimit(),
+                   expectedToken: Long?=null): Timer = transaction {
         require(preset==null || (preset.minutes==minutes && preset.mode==mode))
         require(minutes in 1..180)
-        advanceLocked(now)
-        val t=timer()
+        val before=timer()
+        val t=if(before.due(now)) { advanceLocked(now); timer() } else before
+        // A stale Resume must not turn into Start after the deadline.
+        if((expectedToken!=null && t.token!=expectedToken) || (before.state=="PAUSED" && t.state=="IDLE")) return@transaction t
         if(t.state=="RUNNING" || (preset!=null && t.state=="PAUSED")) return@transaction t
         if(t.state=="PAUSED") {
             val resumed=t.copy(state="RUNNING",token=nextToken(t,now)).withRemaining(now,t.remaining+t.clipped)
@@ -480,6 +530,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         if(t.state !in setOf("RUNNING","PAUSED")) return@transaction false
         closeRound(t,now)
         endSpan(now)
+        skipOccupiedStarts(now)
         setActivePreset(null)
         writeTimer(t.copy(state="IDLE",end=0,remaining=0,token=nextToken(t,now),roundId=0,start=0,maxRounds=0,stopAt=0,clipped=0))
         true
@@ -510,12 +561,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         // A late callback can span several empty intervals. Never count time beyond the true limit.
         val interval=t.interval.coerceAtLeast(60_000L)
         val done=t.completedRounds+1
-        val boundary=when {
-            t.mode==FocusMode.SINGLE -> end
-            t.stopAt>0 -> t.stopAt
-            t.maxRounds>0 -> end+(t.maxRounds-done).coerceAtLeast(0)*interval
-            else -> Long.MAX_VALUE
-        }
+        val boundary=t.sessionEnd
         val finished=now>=boundary
         val skipped=if(finished) (boundary-end+interval-1)/interval else (now-end)/interval
         val start=if(finished) boundary else end+skipped*interval
@@ -526,6 +572,7 @@ class Store(context: Context, databaseName: String = "inbox.db", private val leg
         recordFinishes(end,start,interval,1+skipped)
         if(finished) {
             endSpan(boundary)
+            skipOccupiedStarts(boundary)
             setActivePreset(null)
             writeTimer(t.copy(state="IDLE",end=0,remaining=0,token=nextToken(t,now),start=0,roundId=0,
                 completedRounds=done+skipped,maxRounds=0,stopAt=0,clipped=0))

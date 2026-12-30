@@ -159,4 +159,36 @@ class UrgentFlowTest {
             s.urgentAlerts=enabled; s.urgentNames=names
         }
     }
+
+    @Test fun queuedUrgentRechecksPauseAndFiltersWhenClaimed() {
+        for(change in 0..2) checkStore { db,s ->
+            db.startFocus(1,FocusMode.LOOP,1000)
+            val id=db.accept(n,n,true,emptySet()).urgentId!!
+            val batch=db.checkUrgency(id,s,{ 3000L }) { _,_,_,_,_ -> true }!!
+            val ready=db.get(batch)!!
+            when(change) {
+                0 -> db.pauseFocus(3200)
+                1 -> db.addFilter("app",n.pkg,n.app)
+                2 -> db.saveRule(MessageRule(match,Feedback.MUTE))
+            }
+            assertFalse(db.claimDelivery(ready,false,3300))
+            assertNull(db.get(batch))
+            assertFalse(db.claimDelivery(ready,false,3301))
+            db.stopFocus(4000)
+            val messages=db.claimableBatches().flatMap { db.claimAnalysis(it.id).orEmpty() }
+            assertEquals(if(change==0) listOf(id) else emptyList<Long>(),messages.map { it.id })
+        }
+    }
+
+    @Test fun mutedQueuedUrgentCannotReturnToADifferentRound()=checkStore { db,s ->
+        val t=db.startFocus(1,FocusMode.LOOP,1000)
+        val id=db.accept(n,n,true,emptySet()).urgentId!!
+        val batch=db.checkUrgency(id,s,{ 3000L }) { _,_,_,_,_ -> true }!!
+        db.advanceTimer(t.token,t.end)
+        db.saveRule(MessageRule(match,Feedback.MUTE))
+        assertFalse(db.claimDelivery(db.get(batch)!!,false,t.end+1))
+        assertEquals("EMPTY",db.get(batch)!!.state)
+        assertEquals("",db.get(batch)!!.message)
+        assertEquals(0L,db.pendingCount())
+    }
 }

@@ -60,4 +60,15 @@ class UrgencyTest {
             }
         }
     }
+
+    @Test fun explicitTomorrowCanStillBeBeforeAMidnightCheck() {
+        val late=Instant.parse("2026-10-10T23:50:00Z").toEpochMilli()
+        fun early(body: String)=Urgency.candidate(n.copy(at=late,body=body),late+30*60_000,false,ZoneOffset.UTC)
+        assertTrue(early("明天凌晨 00:05 前请确认订单"))
+        assertTrue(early("请明天凌晨十二点一刻前发我"))
+        assertTrue(early("Please reply tomorrow by 12:10 am"))
+        assertFalse(early("明天 00:20 前请确认"))
+        assertFalse(early("明天 23:55 截止"))
+        assertFalse(early("后天 00:05 前请确认"))
+    }
 }

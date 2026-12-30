@@ -381,7 +381,7 @@ class MainActivity : Activity() {
             UiMotion.changeLayout(content,fixed=primary) { update(animateClock=false) }
             focusProgress?.respond()
         }
-        startButton=button(tr(R.string.timer_start),primary,primary=true) { changeTimer { TimerEngine.start(this) } }
+        startButton=button(tr(R.string.timer_start),primary,primary=true) { changeTimer { TimerEngine.start(this,expectedToken=startButton?.tag as? Long) } }
         pauseButton=button(tr(R.string.timer_pause),primary,primary=true) { changeTimer { TimerEngine.pause(this) } }
         for (action in listOf(startButton,pauseButton)) action?.apply {
             layoutParams=LinearLayout.LayoutParams(0,-1,1.22f)
@@ -389,7 +389,7 @@ class MainActivity : Activity() {
             background=UiStyle.primary(this@MainActivity,28)
         }
         dimButton=button(tr(R.string.dim_start),primary) {
-            if(startButton?.visibility==View.VISIBLE) TimerEngine.start(this)
+            if(startButton?.visibility==View.VISIBLE) TimerEngine.start(this,expectedToken=startButton?.tag as? Long)
             val timer=Store(this).use { it.timer() }
             if(timer.state=="RUNNING" && dimFocus==null) showDimFocus(DimFocusDialog.Session(timer.roundId).apply { hidden=settings.dimBlack })
             update(animateClock=false)
@@ -535,7 +535,7 @@ class MainActivity : Activity() {
             }
             val count=db.pendingCount()
             analyzeButton?.apply { isEnabled=t.state!="IDLE" && count>0; alpha=if(isEnabled) 1f else 0.45f }
-            startButton?.apply { visibility=if(t.state=="RUNNING") View.GONE else View.VISIBLE; text=if(t.state=="PAUSED") tr(R.string.timer_resume) else tr(R.string.timer_start) }
+            startButton?.apply { tag=t.token; visibility=if(t.state=="RUNNING") View.GONE else View.VISIBLE; text=if(t.state=="PAUSED") tr(R.string.timer_resume) else tr(R.string.timer_start) }
             pauseButton?.visibility=if(t.state=="RUNNING") View.VISIBLE else View.GONE
             updateDimButton(t.state)
             val running=t.state=="RUNNING"

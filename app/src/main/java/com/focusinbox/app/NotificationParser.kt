@@ -12,7 +12,9 @@ object NotificationParser {
     private val larkPackages = setOf("com.ss.android.lark", "com.lark.overseas")
     private val communicationPackages = larkPackages + setOf("com.tencent.mm", "com.tencent.mobileqq", "com.tencent.tim")
     fun isFeishu(pkg: String)=pkg in larkPackages
-    data class Parsed(val title: String, val body: String, val kind: String, val hidden: Boolean, val summary: Boolean,val sourceTime: Long=0)
+    data class ChatLine(val time: Long,val text: String,val media: Boolean)
+    data class Parsed(val title: String, val body: String, val kind: String, val hidden: Boolean, val summary: Boolean,
+                      val sourceTime: Long=0,val transcript: List<ChatLine> = emptyList())
 
     fun parse(notification: Notification, pkg: String, defaultSmsPackage: String? = null,sentSummaries: Collection<String> = emptyList(),latestOnly: Boolean=false): Parsed? {
         val extras = notification.extras ?: Bundle.EMPTY
@@ -37,7 +39,7 @@ object NotificationParser {
         val group = if (extras.containsKey(GROUP)) extras.getBoolean(GROUP)
             else extras.getCharSequence("android.conversationTitle") != null
         var hiddenMedia = false
-        val messageTexts = bundles.mapNotNull { message ->
+        val transcript = bundles.mapNotNull { message ->
             val raw = message.getCharSequence("text")?.toString().orEmpty()
             val text = clean(raw)
             if (isLark && raw.isNotBlank() && text.isBlank()) return@mapNotNull null
@@ -48,8 +50,9 @@ object NotificationParser {
             @Suppress("DEPRECATION")
             val person = if (Build.VERSION.SDK_INT >= 28) message.getParcelable<Person>("sender_person")?.name?.toString() else null
             val sender = person ?: message.getCharSequence("sender")?.toString().orEmpty()
-            if (sender.isBlank()) visible else "$sender：$visible"
+            ChatLine(message.getLong("time",0),if (sender.isBlank()) visible else "$sender：$visible",text.isBlank())
         }
+        val messageTexts = transcript.map { it.text }
         // Collapsed text describes the current event. Expanded InboxStyle lines may be history.
         val currentText=extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         val bigText=extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
@@ -101,6 +104,6 @@ object NotificationParser {
             "你收到了一条消息", "你收到一条新消息", "收到一条新消息", "新消息", "内容已隐藏", "通知内容已隐藏", "Message", "New message"
         ) || body.contains("隐藏了通知内容")
         return Parsed(title, body, kind, hidden, (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0,
-            if(latestOnly) bundles.lastOrNull()?.getLong("time",0) ?: 0 else 0)
+            if(latestOnly) bundles.lastOrNull()?.getLong("time",0) ?: 0 else 0,transcript)
     }
 }

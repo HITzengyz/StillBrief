@@ -98,8 +98,8 @@ object FocusWidgets {
             if(planKey!=plan?.actionKey.orEmpty() || !state.allows(action,token)) return@synchronized
             when(action) {
                 WidgetAction.START,WidgetAction.START_25,WidgetAction.START_35,WidgetAction.START_45 ->
-                    if(plan!=null) TimerEngine.startPreset(context,plan) else TimerEngine.start(context,slot?.takeIf { it>0 })
-                WidgetAction.RESUME -> TimerEngine.start(context)
+                    if(plan!=null) TimerEngine.startPreset(context,plan) else TimerEngine.start(context,slot?.takeIf { it>0 },expectedToken=token)
+                WidgetAction.RESUME -> TimerEngine.start(context,expectedToken=token)
                 WidgetAction.PAUSE -> TimerEngine.pause(context,token)
                 WidgetAction.ANALYZE -> BatchEngine.trigger(context,token)
                 WidgetAction.END -> TimerEngine.rest(context,token)

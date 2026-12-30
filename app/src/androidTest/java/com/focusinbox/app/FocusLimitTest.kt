@@ -118,4 +118,37 @@ class FocusLimitTest {
         assertFalse(db.runSchedules(at(16,0,2),zoneChanged=true) { true })
         assertEquals(at(9,0,3),db.nextSchedule())
     }
+
+    @Test fun lateStartSkipsOnlyAnOccupiedSlotNotAnAdjacentOne() {
+        db.savePreset(plan,at(8))
+        db.startFocus(20,FocusMode.SINGLE,at(8,50))
+        db.advanceTimer(now=at(9,15))
+        assertFalse(db.runSchedules(at(9,15)) { true })
+        assertEquals(at(9,0,2),db.nextSchedule())
+        db.startFocus(10,FocusMode.SINGLE,at(8,50,2))
+        db.advanceTimer(now=at(9,5,2))
+        assertTrue(db.runSchedules(at(9,5,2)) { true })
+        assertEquals(at(12,0,2),db.timer().stopAt)
+    }
+
+    @Test fun expiredPauseCannotResumeIntoTomorrowOrReportAFalseGap() {
+        val limit=FocusLimit(until=12*60)
+        db.startFocus(35,FocusMode.LOOP,at(11,50),limit=limit)
+        val paused=db.pauseFocus(at(11,55))
+        db.listenerInterrupted(at(12))
+        val settled=db.startFocus(35,FocusMode.LOOP,at(12)+1,limit=limit)
+        assertEquals("IDLE",settled.state)
+        assertNull(db.focusReport().gapAt)
+        // The alarm can also win the race with a previously rendered Continue button.
+        assertEquals(settled,db.startFocus(35,FocusMode.LOOP,at(12)+2,limit=limit,expectedToken=paused.token))
+        assertEquals("RUNNING",db.startFocus(35,FocusMode.LOOP,at(12)+3,expectedToken=settled.token).state)
+    }
+
+    @Test fun listenerGapStopsAtLastRoundEvenIfAlarmRunsLate() {
+        db.startFocus(35,FocusMode.LOOP,at(9),limit=FocusLimit(2))
+        db.listenerInterrupted(at(10,10))
+        assertNull(db.focusReport().gapAt)
+        db.listenerInterrupted(at(10,9))
+        assertEquals(at(10,9),db.focusReport().gapAt)
+    }
 }

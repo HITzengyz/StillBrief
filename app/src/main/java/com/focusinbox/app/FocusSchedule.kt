@@ -38,6 +38,17 @@ internal fun Store.nextSchedule(): Long=readableDatabase.rawQuery(
     "SELECT COALESCE(MIN(nextStart),0) FROM presets WHERE nextStart>0",null
 ).use { it.moveToFirst(); it.getLong(0) }
 
+/** A late alarm can arrive after the session that occupied its slot has ended.
+ * Keep an adjacent start at the exact end, and occurrences after the real end. */
+internal fun Store.skipOccupiedStarts(end: Long) {
+    val skipped=readableDatabase.rawQuery("SELECT id,startMinute FROM presets WHERE nextStart>0 AND nextStart<?",
+        arrayOf(end.toString())).use { c ->
+        buildList { while(c.moveToNext()) add(c.getLong(0) to c.getInt(1)) }
+    }
+    for((id,minute) in skipped)
+        writableDatabase.execSQL("UPDATE presets SET nextStart=? WHERE id=?",arrayOf(nextWallTime(minute,end-1),id))
+}
+
 /** Claim an occurrence and start its timer atomically. Replayed broadcasts cannot restart a stopped window. */
 internal fun Store.runSchedules(now: Long,zoneChanged: Boolean=false,ready: (DeliveryTarget)->Boolean): Boolean=transaction {
     val sql="SELECT id,nextStart FROM presets WHERE startMinute>=0"+

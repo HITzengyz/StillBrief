@@ -181,4 +181,47 @@ class NotificationParserTest {
         assertEquals("Alex：好的",parsed.body)
     }
 
+    @Test fun expandedConversationOnlyIncludesUnprocessedLinesWithinThisRound() {
+        val c=InstrumentationRegistry.getInstrumentation().targetContext
+        val name="notification-transcript-test.db"
+        c.deleteDatabase(name)
+        val db=Store(c,name,emptySet()) { DeliveryTarget.LOCAL }
+        try {
+            val t=db.startFocus(1,FocusMode.LOOP,1000)
+            fun post(at: Long,vararg events: Pair<Long,String>): Boolean {
+                val rows=events.map { (ts,text) -> message(text).apply { putLong("time",ts) } }.toTypedArray()
+                val n=notification(messages(false,"同事",*rows).apply {
+                    putCharSequence(Notification.EXTRA_BIG_TEXT,events.joinToString(" / ") { it.second })
+                })
+                val p=NotificationParser.parse(n,"chat")!!
+                val latest=NotificationParser.parse(n,"chat",latestOnly=true)!!
+                val notice=Notice(key="chat",pkg="chat",app="Chat",title=p.title,body=p.body,at=at,kind=p.kind,sourceTime=at)
+                return db.accept(notice,notice.copy(body=latest.body,sourceTime=latest.sourceTime),
+                    false,transcript=p.transcript).collected
+            }
+            fun checkBatch(at: Long,expected: String) {
+                val id=db.createBatch(at)!!
+                assertEquals(expected,db.claimAnalysis(id)!!.single().body)
+                assertTrue(db.transition(id,"ANALYZING","DONE"))
+            }
+            val old=900L to "之前的消息"
+            val a=1000L to "甲"
+            val b=1300L to "乙"
+            assertFalse(post(1150,old))
+            assertTrue(post(1350,old,a,b))
+            checkBatch(1400,"张三：甲\n张三：乙")
+            assertFalse(post(1450,old,a,b))
+            assertTrue(post(1550,old,a,b,1500L to "丙"))
+            checkBatch(1600,"张三：丙")
+            // Some apps assign a single timestamp to multiple messages received together.
+            assertTrue(post(1700,1500L to "丙",1500L to "丁"))
+            checkBatch(1800,"张三：丁")
+            assertFalse(post(1900,1500L to "丙",1500L to "丁"))
+            assertTrue(post(t.end,a,b,1500L to "丁",t.end to "戊"))
+            checkBatch(t.end+1,"张三：戊")
+        } finally {
+            db.close()
+            c.deleteDatabase(name)
+        }
+    }
 }

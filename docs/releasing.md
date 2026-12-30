@@ -1,13 +1,13 @@
 # 发布 StillBrief
 
-当前构建版本为 2.13.0，versionCode 41。使用 release 构建，签名安装包命名为 `StillBrief-2.13.0.apk`。
+当前构建版本为 2.13.1，versionCode 42。使用 release 构建，签名安装包命名为 `StillBrief-2.13.1.apk`。
 
 ## 构建与签名
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
 ./gradlew connectedDebugAndroidTest
-bash scripts/sign-release.sh /path/to/StillBrief-2.13.0.apk
+bash scripts/sign-release.sh /path/to/StillBrief-2.13.1.apk
 ```
 
 设置 JDK17、`ANDROID_HOME`，安装 Android SDK35 与 build-tools35.0.0。签名脚本默认使用本地 `.signing/`，也可用 `STILLBRIEF_SIGNING_DIR` 指定私有备份目录。
@@ -24,4 +24,4 @@ bash scripts/sign-release.sh /path/to/StillBrief-2.13.0.apk
 
 验证紧急提醒初始关闭。用演示消息检查提前提醒、同轮去重、请求失败后保留原文、验证码和「我在等」优先级。再从摘要中分别对已提醒、未提醒的消息反馈，确认不同来源单独计数，取消建议不会写规则，群聊提及规则可以移除。
 
-在 GitHub 创建 `v2.13.0` 正式 Release，附件只上传 APK 及其 SHA256 校验文件，不勾选预发布。源码由 GitHub 随标签提供。
+在 GitHub 创建 `v2.13.1` 正式 Release，附件只上传 APK 及其 SHA256 校验文件，不勾选预发布。源码由 GitHub 随标签提供。
