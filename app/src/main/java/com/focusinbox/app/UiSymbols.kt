@@ -31,6 +31,18 @@ object UiSymbols {
             canvas.scale(bounds.width() / 24f, bounds.height() / 24f)
             with(canvas) {
                 when (name) {
+                    "mark" -> {
+                        paint.style = Paint.Style.FILL
+                        val blue = paint.color
+                        drawCircle(11f, 13f, 10f, paint)
+                        paint.color = 0xffffffff.toInt()
+                        drawRoundRect(7.2f, 8f, 9.8f, 18f, 1.3f, 1.3f, paint)
+                        drawRoundRect(12.2f, 8f, 14.8f, 18f, 1.3f, 1.3f, paint)
+                        paint.color = 0xff42d5ff.toInt()
+                        drawCircle(20.5f, 3.5f, 3.2f, paint)
+                        paint.color = blue
+                        paint.style = Paint.Style.STROKE
+                    }
                     "focus" -> {
                         drawCircle(12f, 13.5f, 7.5f, paint); lines(9f, 2.5f, 15f, 2.5f)
                         lines(12f, 6f, 12f, 2.5f); lines(12f, 9.5f, 12f, 13.5f, 15f, 13.5f)

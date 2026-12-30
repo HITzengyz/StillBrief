@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Build
@@ -16,6 +17,16 @@ import android.widget.Switch
 
 /** Shared native typography and recessed fields; no changes to input or timer state. */
 object UiStyle {
+    fun primary(context: Context, radius: Int = 18): RippleDrawable {
+        val p = Palette(context)
+        val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val colors = if (night) intArrayOf(0xff64d6ff.toInt(), 0xff83aaff.toInt())
+            else intArrayOf(0xff0074db.toInt(), 0xff2258e9.toInt())
+        val shape = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
+            cornerRadius = radius * context.resources.displayMetrics.density
+        }
+        return RippleDrawable(ColorStateList.valueOf(p.ripple), shape, null)
+    }
     fun face(context: Context,weight: Int=400): Typeface {
         val dark=context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK==Configuration.UI_MODE_NIGHT_YES
         return if(Build.VERSION.SDK_INT>=28) Typeface.create(Typeface.SANS_SERIF,weight-if(dark) 40 else 0,false)

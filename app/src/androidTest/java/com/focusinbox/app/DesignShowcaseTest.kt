@@ -37,14 +37,14 @@ class DesignShowcaseTest {
         assertTrue(ready)
     }
     private fun capture(name: String) {
-        ins.waitForIdleSync(); SystemClock.sleep(300)
+        ins.waitForIdleSync(); SystemClock.sleep(500)
         val bitmap=ins.uiAutomation.takeScreenshot()!!
         File(c.getExternalFilesDir(null),"design-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
         bitmap.recycle()
     }
     @Test fun captureTaskStatesInBothThemes() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("designCapture")=="true")
-        require(c.packageName.endsWith(".verify26"))
+        require(c.packageName.endsWith(".verify26") || c.packageName.endsWith(".verify280"))
         val settings=Settings(c)
         val english=InstrumentationRegistry.getArguments().getString("designLanguage")=="en"
         settings.language=if(english) UiLanguage.ENGLISH else UiLanguage.CHINESE

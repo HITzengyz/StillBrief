@@ -5,7 +5,6 @@
     <string name="nav_focus">Focus</string>
     <string name="nav_notices">Notifications</string>
     <string name="nav_settings">Settings</string>
-    <string name="focus_title">Time to focus</string>
     <string name="timer_adjust_description">Focus timer. Tap to change duration.</string>
     <string name="timer_adjust">Tap to change duration</string>
     <string name="timer_start">Start focus</string>
@@ -62,7 +61,6 @@
     <string name="exact_available">Exact alarms available</string>
     <string name="exact_delayed">Exact alarms not allowed; background analysis may be delayed.</string>
     <string name="last_batch">Latest batch #%1$d: %2$s</string>
-    <string name="no_batches">No analysis yet</string>
     <string name="state_queued">Queued</string>
     <string name="state_analyzing">Analyzing</string>
     <string name="state_ready">Ready to send</string>

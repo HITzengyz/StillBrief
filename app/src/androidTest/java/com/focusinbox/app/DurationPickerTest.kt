@@ -64,6 +64,23 @@ class DurationPickerTest {
         }
         assertEquals(before,instrumentation.targetContext.getSharedPreferences("settings",0).all)
     }
+    @Test fun anInterruptedPresetCommitsOnlyTheLastChoice() {
+        val selected=mutableListOf<Int>()
+        onMain { sheet=DurationPicker(activity,35,"Duration") { selected.add(it) }.also { it.show() } }
+        instrumentation.waitForIdleSync()
+        onMain {
+            val picker=sheet!!
+            assertTrue(picker.dial.isLaidOut)
+            val presets=picker.findViewById<ViewGroup>(R.id.duration_presets)
+            presets.findViewWithTag<Button>(60).performClick()
+            presets.findViewWithTag<Button>(15).performClick()
+            assertFalse(presets.findViewWithTag<Button>(60).isSelected)
+            assertTrue(presets.findViewWithTag<Button>(15).isSelected)
+            assertTrue(selected.isEmpty())
+            picker.findViewById<Button>(R.id.duration_confirm).performClick()
+        }
+        assertEquals(listOf(15),selected)
+    }
     @Test fun accessibilityRangeAndExactNumericInputKeepOneMinutePrecision() {
         val selected=mutableListOf<Int>()
         onMain {

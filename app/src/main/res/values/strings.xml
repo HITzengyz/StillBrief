@@ -5,7 +5,6 @@
     <string name="nav_focus">专注</string>
     <string name="nav_notices">通知</string>
     <string name="nav_settings">设置</string>
-    <string name="focus_title">专注一刻</string>
     <string name="timer_adjust_description">专注时间，点击调整时长</string>
     <string name="timer_adjust">点击调整时长</string>
     <string name="timer_start">开始专注</string>
@@ -62,7 +61,6 @@
     <string name="exact_available">准时闹钟可用</string>
     <string name="exact_delayed">未获准时闹钟权限，后台/熄屏分析可能延迟</string>
     <string name="last_batch">最近批次 #%1$d：%2$s</string>
-    <string name="no_batches">还没有分析记录</string>
     <string name="state_queued">等待分析</string>
     <string name="state_analyzing">分析中</string>
     <string name="state_ready">等待发送</string>

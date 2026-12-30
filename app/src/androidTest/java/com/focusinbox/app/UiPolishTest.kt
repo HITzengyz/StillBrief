@@ -58,9 +58,15 @@ class UiPolishTest {
                 copy=a.findViewById(R.id.api_key_copy); copy.performClick()
                 assertTrue(copy.isActivated)
             }
-            SystemClock.sleep(2900); ins.waitForIdleSync()
+            // The UI thread can be idle between the two fades, before the icon is fully opaque.
+            val deadline=SystemClock.uptimeMillis()+4000
+            var restored=false
+            while(!restored && SystemClock.uptimeMillis()<deadline) {
+                main { restored=!copy.isActivated && copy.alpha==1f }
+                if(!restored) SystemClock.sleep(40)
+            }
+            assertTrue("Copy button did not finish restoring",restored)
             main {
-                assertFalse(copy.isActivated); assertEquals(1f,copy.alpha,0.01f)
                 copy.performClick(); assertTrue(copy.isActivated)
                 key.setText("replacement-draft"); assertFalse(copy.isActivated)
                 assertEquals(a.getString(R.string.api_key_copy),copy.contentDescription)

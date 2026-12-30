@@ -92,15 +92,19 @@ class CountdownTextView @JvmOverloads constructor(context: Context,attrs: Attrib
         val top=y+digitBounds.top-margin
         val bottom=y+digitBounds.bottom+margin
         val travel=bottom-top
+        // Draw rolling glyphs in the same layout coordinates as TextView, including its gradient.
+        val glyphs=canvas.save()
+        canvas.translate(left,0f)
         for(i in current.indices) if(old[i]!=current[i]) {
-            val x=left+textLayout.getPrimaryHorizontal(i)
-            val end=left+textLayout.getPrimaryHorizontal(i+1)
+            val x=textLayout.getPrimaryHorizontal(i)
+            val end=textLayout.getPrimaryHorizontal(i+1)
             val clip=canvas.save()
             canvas.clipRect(x,top,end,bottom)
             canvas.drawText(old,i,i+1,x,y+travel*fraction,glyphPaint)
             canvas.drawText(current,i,i+1,x,y-travel*(1f-fraction),glyphPaint)
             canvas.restoreToCount(clip)
         }
+        canvas.restoreToCount(glyphs)
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) { super.onWindowFocusChanged(hasWindowFocus); if(!hasWindowFocus) settle() }

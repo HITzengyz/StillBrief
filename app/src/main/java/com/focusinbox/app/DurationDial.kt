@@ -1,7 +1,9 @@
 package com.focusinbox.app
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -24,9 +26,12 @@ class DurationDial(baseContext: Context): View(Appearance.wrap(baseContext)) {
     var onValueChanged: ((Int)->Unit)?=null
     var onExactInput: (() ->Unit)?=null
     private val palette=Appearance.palette(context)
-    private val green=palette.accent
+    private val accent=palette.accent
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val arc=RectF()
+    private var gradient: LinearGradient?=null
+    private var presetMotion: ValueAnimator?=null
+    private var pointerAngle=DurationGeometry.angle(minutes)
     private val scalePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply { fontFeatureSettings="'tnum'"; textAlign=Paint.Align.CENTER; typeface=UiStyle.face(context) }
     private fun scaleTextSize()=sp(11f)
     // A circle enclosing the largest label keeps every angle clear of the outer ticks.
@@ -48,11 +53,32 @@ class DurationDial(baseContext: Context): View(Appearance.wrap(baseContext)) {
     init { isFocusable=true; isClickable=true; importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_YES }
     fun setMinutes(value: Int,haptic: Boolean=false) {
         val next=value.coerceIn(DurationGeometry.MIN,DurationGeometry.MAX)
+        if(next==minutes && presetMotion?.isRunning!=true) return
+        presetMotion?.cancel()
+        presetMotion=null
+        pointerAngle=DurationGeometry.angle(next)
+        invalidate()
         if(next==minutes) return
         minutes=next
         if(haptic) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        onValueChanged?.invoke(next); invalidate()
+        onValueChanged?.invoke(next)
         sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED)
+    }
+    fun selectPreset(value: Int) {
+        val from=pointerAngle
+        setMinutes(value)
+        if(!isLaidOut || from==pointerAngle || !ValueAnimator.areAnimatorsEnabled()) return
+        presetMotion=ValueAnimator.ofFloat(from,pointerAngle).apply {
+            interpolator=UiMotion.ease
+            duration=260
+            addUpdateListener { pointerAngle=it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+    override fun onSizeChanged(w: Int,h: Int,oldw: Int,oldh: Int) {
+        val cx=w/2f; val cy=h/2f; val r=radius
+        arc.set(cx-r,cy-r,cx+r,cy+r)
+        gradient=skyGradient(context,arc)
     }
     override fun onMeasure(widthMeasureSpec: Int,heightMeasureSpec: Int) {
         val w=resolveSize(dp(304f).toInt(),widthMeasureSpec)
@@ -61,16 +87,16 @@ class DurationDial(baseContext: Context): View(Appearance.wrap(baseContext)) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx=width/2f; val cy=height/2f; val r=radius
-        arc.set(cx-r,cy-r,cx+r,cy+r)
         paint.style=Paint.Style.STROKE; paint.strokeWidth=dp(6f); paint.strokeCap=Paint.Cap.ROUND
         paint.color=palette.track; canvas.drawArc(arc,DurationGeometry.START,DurationGeometry.SWEEP,false,paint)
-        paint.color=green; canvas.drawArc(arc,DurationGeometry.START,DurationGeometry.angle(minutes)-DurationGeometry.START,false,paint)
+        paint.shader=gradient; canvas.drawArc(arc,DurationGeometry.START,pointerAngle-DurationGeometry.START,false,paint)
+        paint.shader=null
         paint.strokeWidth=dp(1f)
         for(value in 1..180) if(value==1 || value%5==0) {
             val angle=Math.toRadians(DurationGeometry.angle(value).toDouble())
             val major=value==1 || value%15==0
             val inner=r+dp(11f); val outer=inner+dp(if(major) 6f else 3f)
-            paint.color=if(value<=minutes) palette.tickActive else palette.tick
+            paint.color=if(DurationGeometry.angle(value)<=pointerAngle) palette.tickActive else palette.tick
             canvas.drawLine(cx+cos(angle).toFloat()*inner,cy+sin(angle).toFloat()*inner,cx+cos(angle).toFloat()*outer,cy+sin(angle).toFloat()*outer,paint)
         }
         scalePaint.textSize=scaleTextSize(); scalePaint.color=palette.secondary
@@ -80,10 +106,10 @@ class DurationDial(baseContext: Context): View(Appearance.wrap(baseContext)) {
             canvas.drawText(value.toString(),cx+cos(labelAngle).toFloat()*(r+scaleLabelOffset),
                 cy+sin(labelAngle).toFloat()*(r+scaleLabelOffset)-(metrics.ascent+metrics.descent)/2f,scalePaint)
         }
-        val angle=Math.toRadians(DurationGeometry.angle(minutes).toDouble())
+        val angle=Math.toRadians(pointerAngle.toDouble())
         val x=cx+cos(angle).toFloat()*r; val y=cy+sin(angle).toFloat()*r
         paint.style=Paint.Style.FILL; paint.color=palette.surface; canvas.drawCircle(x,y,dp(10f),paint)
-        paint.color=green; canvas.drawCircle(x,y,dp(6f),paint)
+        paint.color=accent; canvas.drawCircle(x,y,dp(6f),paint)
         paint.textAlign=Paint.Align.CENTER; paint.fontFeatureSettings="'tnum'"
         val entries=listOf(
             Triple(minutes.toString(),sp(62f),UiStyle.face(context,500)),
@@ -138,7 +164,7 @@ class DurationDial(baseContext: Context): View(Appearance.wrap(baseContext)) {
     }
     fun cancelGesture() { drag=null; centerTap=false; parent?.requestDisallowInterceptTouchEvent(false) }
     override fun performClick(): Boolean { super.performClick(); onExactInput?.invoke(); return true }
-    override fun onDetachedFromWindow() { cancelGesture(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { presetMotion?.end(); cancelGesture(); super.onDetachedFromWindow() }
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
         info.className="android.widget.SeekBar"

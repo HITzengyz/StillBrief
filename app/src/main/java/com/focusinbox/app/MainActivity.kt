@@ -53,7 +53,8 @@ class MainActivity : Activity() {
     private lateinit var pageHost: FrameLayout
     private lateinit var pageActions: LinearLayout
     private lateinit var pageTransition: PageTransition
-    private val navigationButtons=mutableListOf<Button>()
+    private lateinit var navigation: FocusNavigation
+    private lateinit var headerActions: LinearLayout
     private var focusProgress: FocusProgressView?=null
     private var focusAlerts: LinearLayout?=null
     private var historyTab=0
@@ -85,7 +86,7 @@ class MainActivity : Activity() {
     private val tick=object: Runnable { override fun run() { if(page==0) update(); handler.postDelayed(this,1000) } }
     private val palette get()=Palette(this)
     private val ink get()=palette.text
-    private val green get()=palette.accent
+    private val accent get()=palette.accent
     private fun dp(n: Int)=(n*resources.displayMetrics.density).toInt()
     override fun onCreate(savedInstanceState: Bundle?) {
         settings=Settings(this)
@@ -112,12 +113,13 @@ class MainActivity : Activity() {
         applyWindowColors()
         getSystemService(ActivityManager::class.java).appTasks.forEach { it.setExcludeFromRecents(settings.hideRecents) }
         if(page==4 || page==5) show(page)
-        if(page==2) refreshLocalStatus()
+        if(localStatusView!=null && page!=5) refreshLocalStatus()
         if(page==0) update(animateClock=false)
         handler.removeCallbacks(tick); handler.post(tick)
     }
     override fun onPause() {
         dimFocus?.releaseScreen()
+        navigation.settle(); focusProgress?.settle()
         clock?.settle(); apiKeyField?.conceal(); resumed=false; handler.removeCallbacks(tick)
         UiMotion.settle(content); pageTransition.finish(); FocusWidgets.refresh(this); super.onPause()
     }
@@ -130,10 +132,12 @@ class MainActivity : Activity() {
         it.text=text; it.textSize=size; it.setTextColor(if(size<=13f) palette.secondary else ink); it.setPadding(0,dp(6),0,dp(6)); UiStyle.text(it,if(bold) 600 else 400); parent.addView(it)
     }
     private fun button(text: String,parent: LinearLayout=content,primary: Boolean=false,action: ()->Unit): Button = Button(this).also {
-        it.text=text; it.isAllCaps=false; it.textSize=15f; UiStyle.text(it,500); it.setTextColor(if(primary) palette.onAccent else green)
+        it.text=text; it.isAllCaps=false; it.textSize=15f; UiStyle.text(it,500); it.setTextColor(if(primary) palette.onAccent else accent)
         it.stateListAnimator=null; it.elevation=0f; it.minimumHeight=dp(54); it.setPadding(dp(12),dp(10),dp(12),dp(10))
-        val shape=GradientDrawable().apply { setColor(if(primary) green else palette.control); cornerRadius=dp(12).toFloat() }
-        it.background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(palette.ripple),shape,null)
+        it.background=if(primary) UiStyle.primary(this) else {
+            val shape=GradientDrawable().apply { setColor(palette.control); cornerRadius=dp(14).toFloat() }
+            android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(palette.ripple),shape,null)
+        }
         parent.addView(it,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(5) }); it.setOnClickListener { action() }
     }
     private fun card(): LinearLayout = LinearLayout(this).also {
@@ -142,27 +146,27 @@ class MainActivity : Activity() {
         content.addView(it,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(14); bottomMargin=dp(6) })
     }
     private fun createChrome() {
-        navigationButtons.clear()
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(palette.background) }
-        val top=LinearLayout(this).apply { id=R.id.page_header; setPadding(dp(20),dp(16),dp(20),0); orientation=LinearLayout.VERTICAL }
-        label(tr(R.string.app_name),16f,true,top); root.addView(top)
+        val top=LinearLayout(this).apply {
+            id=R.id.page_header; setPadding(dp(20),dp(8),dp(16),dp(4))
+            gravity=Gravity.CENTER_VERTICAL; minimumHeight=dp(64)
+        }
+        label(tr(R.string.app_name),22f,true,top).apply {
+            setCompoundDrawablesRelative(UiSymbols.drawable(this@MainActivity,"mark",accent,28),null,null,null)
+            compoundDrawablePadding=dp(9)
+            layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+        }
+        headerActions=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
+        top.addView(headerActions,LinearLayout.LayoutParams(-2,-2))
+        root.addView(top)
         pageHost=FrameLayout(this).apply { id=R.id.page_host }
         root.addView(pageHost,LinearLayout.LayoutParams(-1,0,1f))
         pageTransition=PageTransition(pageHost)
         pageActions=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(20),0,dp(20),dp(8)); visibility=View.GONE }
         root.addView(pageActions,LinearLayout.LayoutParams(-1,-2))
-        val nav=LinearLayout(this).apply { id=R.id.page_navigation; gravity=Gravity.CENTER; setPadding(dp(12),0,dp(12),dp(6)) }
-        listOf(tr(R.string.nav_focus),tr(R.string.nav_notices),tr(R.string.nav_settings)).forEachIndexed { index,name ->
-            val button=Button(this).apply {
-                text=name; setTextColor(green); textSize=12f;
-                setCompoundDrawablesWithIntrinsicBounds(null,UiSymbols.drawable(this@MainActivity,listOf("focus","notifications","settings")[index],green,22),null,null); compoundDrawablePadding=dp(4); UiStyle.text(this,500); isAllCaps=false; minimumHeight=dp(54); setPadding(dp(4),dp(10),dp(4),dp(10))
-                stateListAnimator=null; elevation=0f
-                background=GradientDrawable().apply { cornerRadius=dp(12).toFloat() }
-                setOnClickListener { show(index) }
-            }
-            navigationButtons.add(button); nav.addView(button,LinearLayout.LayoutParams(0,-2,1f))
-        }
-        root.addView(nav); setContentView(root)
+        navigation=FocusNavigation(this).apply { onTab=::show }
+        root.addView(navigation)
+        setContentView(root)
     }
     private fun show(which: Int) {
         // A system theme change rebuilds the focus page underneath the dim window.
@@ -186,11 +190,8 @@ class MainActivity : Activity() {
         })
         content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(20),dp(4),dp(20),dp(24)) }
         scroll.addView(content)
-        navigationButtons.forEachIndexed { index,button ->
-            val selected=index==which || index==2 && which>=2
-            button.isSelected=selected
-            (button.background as GradientDrawable).setColor(if(selected) palette.selected else Color.TRANSPARENT)
-        }
+        headerActions.removeAllViews()
+        navigation.select(which.coerceAtMost(2),resumed)
         when(which) { 0 -> home(); 1 -> history(); 2 -> preferences(); 3 -> filtersPage(); 4 -> backgroundPage(); 5 -> localNotificationPage() }
         val direction=when {
             previous>=3 && which==2 -> PageTransition.Direction.BACK
@@ -202,7 +203,7 @@ class MainActivity : Activity() {
     private fun row(parent: LinearLayout=content): LinearLayout = LinearLayout(this).also {
         it.gravity=Gravity.CENTER_VERTICAL; parent.addView(it,LinearLayout.LayoutParams(-1,-2))
     }
-    private fun quietAction(text: String,parent: LinearLayout=content,icon: String="chevron",tint: Int=green,action: ()->Unit): Button = button(text,parent,action=action).apply {
+    private fun quietAction(text: String,parent: LinearLayout=content,icon: String="chevron",tint: Int=accent,action: ()->Unit): Button = button(text,parent,action=action).apply {
         minimumHeight=dp(48); gravity=Gravity.CENTER_VERTICAL or Gravity.START; setTextColor(tint)
         setCompoundDrawablesWithIntrinsicBounds(null,null,UiSymbols.drawable(this@MainActivity,icon,tint,18),null)
         background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(palette.ripple),android.graphics.drawable.ColorDrawable(Color.TRANSPARENT),null)
@@ -228,30 +229,42 @@ class MainActivity : Activity() {
         label(title,22f,true,heading).layoutParams=LinearLayout.LayoutParams(0,-2,1f)
     }
     private fun home() {
-        val heading=row()
-        label(tr(R.string.focus_title),24f,true,heading).layoutParams=LinearLayout.LayoutParams(0,-2,1f)
-        modeButton=quietAction("",heading,"down") { chooseFocusMode() }.apply {
-            id=R.id.focus_mode_menu; textSize=13f; layoutParams=LinearLayout.LayoutParams(-2,-2)
+        modeButton=quietAction("",headerActions,"down") { chooseFocusMode() }.apply {
+            id=R.id.focus_mode_menu; textSize=14f; layoutParams=LinearLayout.LayoutParams(-2,-2)
+            compoundDrawablePadding=dp(6); gravity=Gravity.CENTER
+            setPadding(dp(13),0,dp(7),0); minWidth=0
         }
         val dial=FrameLayout(this)
-        content.addView(dial,LinearLayout.LayoutParams(-1,dp(272)).apply { topMargin=dp(8); bottomMargin=dp(12) })
+        content.addView(dial,LinearLayout.LayoutParams(-1,dp(302)).apply { topMargin=dp(12); bottomMargin=dp(20) })
         focusProgress=FocusProgressView(this).also { dial.addView(it,FrameLayout.LayoutParams(-1,-1)) }
         val center=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER; setPadding(dp(32),0,dp(32),0) }
         dial.addView(center,FrameLayout.LayoutParams(-1,-1))
-        status=label("",13f,parent=center).apply { gravity=Gravity.CENTER; setTextColor(palette.secondary) }
+        status=label("",14f,parent=center).apply { gravity=Gravity.CENTER; setTextColor(palette.secondary); minimumHeight=dp(48) }
         clock=CountdownTextView(this).apply {
-            textSize=60f; setTextColor(ink); setPadding(0,dp(6),0,dp(6)); UiStyle.text(this,600,numbers=true)
-            id=R.id.focus_clock; fontFeatureSettings="'tnum'"; gravity=Gravity.CENTER
-            setAutoSizeTextTypeUniformWithConfiguration(24,60,2,android.util.TypedValue.COMPLEX_UNIT_SP)
+            textSize=65f; setTextColor(ink); setPadding(0,0,0,0); UiStyle.text(this,550,numbers=true)
+            id=R.id.focus_clock; fontFeatureSettings="'tnum'"; gravity=Gravity.CENTER; maxLines=1
+            setAutoSizeTextTypeUniformWithConfiguration(24,66,2,android.util.TypedValue.COMPLEX_UNIT_SP)
             contentDescription=tr(R.string.timer_adjust_description); setOnClickListener { editDuration() }
         }
-        center.addView(clock,LinearLayout.LayoutParams(-1,-2))
-        label(tr(R.string.design_tap_duration),12f,parent=center).apply { gravity=Gravity.CENTER; setTextColor(palette.secondary); minimumHeight=dp(48); setOnClickListener { editDuration() } }
+        center.addView(clock,LinearLayout.LayoutParams(dp(208),-2))
+        label(tr(R.string.design_tap_duration),13f,parent=center).apply {
+            layoutParams=LinearLayout.LayoutParams(-2,-2)
+            gravity=Gravity.CENTER; setTextColor(accent); minimumHeight=dp(48)
+            setCompoundDrawablesRelative(UiSymbols.drawable(this@MainActivity,"edit",accent,15),null,null,null)
+            compoundDrawablePadding=dp(5); setOnClickListener { editDuration() }
+        }
         val primary=row().apply { isBaselineAligned=false; gravity=Gravity.TOP; setPadding(0,dp(5),0,0) }
-        startButton=button(tr(R.string.timer_start),primary,primary=true) { TimerEngine.start(this); show(0) }
-        pauseButton=button(tr(R.string.timer_pause),primary,primary=true) { TimerEngine.pause(this); show(0) }
-        for (action in listOf(startButton,pauseButton)) {
-            action?.layoutParams=LinearLayout.LayoutParams(0,-1,1f)
+        fun changeTimer(action: ()->Unit) {
+            action()
+            update(animateClock=false)
+            focusProgress?.respond()
+        }
+        startButton=button(tr(R.string.timer_start),primary,primary=true) { changeTimer { TimerEngine.start(this) } }
+        pauseButton=button(tr(R.string.timer_pause),primary,primary=true) { changeTimer { TimerEngine.pause(this) } }
+        for (action in listOf(startButton,pauseButton)) action?.apply {
+            layoutParams=LinearLayout.LayoutParams(0,-1,1.22f)
+            textSize=16f; minimumHeight=dp(56); UiStyle.text(this,600)
+            background=UiStyle.primary(this@MainActivity,28)
         }
         dimButton=button(tr(R.string.dim_start),primary) {
             if(startButton?.visibility==View.VISIBLE) TimerEngine.start(this)
@@ -260,29 +273,47 @@ class MainActivity : Activity() {
             update(animateClock=false)
         }.apply {
             id=R.id.dim_focus
-            layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(10) }
-            setPadding(dp(6),dp(10),dp(6),dp(10))
+            layoutParams=LinearLayout.LayoutParams(0,-1,1f).apply { marginStart=dp(10) }
+            minimumHeight=dp(56); setPadding(dp(6),dp(10),dp(6),dp(10))
+            background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(palette.ripple),
+                GradientDrawable().apply { setColor(palette.selected); cornerRadius=dp(28).toFloat() },null)
         }
         restButton=quietAction(tr(R.string.design_end),icon="") { TimerEngine.rest(this); show(0); toast(tr(R.string.batch_started)) }.apply {
             gravity=Gravity.CENTER; setTextColor(palette.secondary); contentDescription=tr(R.string.timer_rest)
             setCompoundDrawables(null,null,null,null)
         }
         val info=card()
-        val stats=row(info)
-        fun statistic(title: Int): TextView {
+        val stats=row(info).apply { isBaselineAligned=false }
+        fun statistic(title: Int,weight: Float): TextView {
             val column=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-            stats.addView(column,LinearLayout.LayoutParams(0,-2,1f))
-            label(tr(title),12f,parent=column).setTextColor(palette.secondary)
-            return label("",23f,true,column).apply { UiStyle.text(this,500,numbers=true) }
+            stats.addView(column,LinearLayout.LayoutParams(0,-2,weight))
+            label(tr(title),13f,parent=column).setPadding(0,0,0,dp(3))
+            return label("",21f,true,column).apply {
+                UiStyle.text(this,500,numbers=true); setPadding(0,0,0,0); maxLines=1
+                setAutoSizeTextTypeUniformWithConfiguration(12,21,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+            }
         }
-        pending=statistic(R.string.design_round_notices)
-        nextCheck=statistic(R.string.design_next_check_label)
-        divider(info)
-        analyzeButton=quietAction(tr(R.string.design_analyze),info,"arrow") { BatchEngine.trigger(this); show(0); toast(tr(R.string.analysis_started)) }.apply { contentDescription=tr(R.string.analyze_now) }
-        val summary=row().apply { setPadding(0,dp(14),0,0) }
-        quietAction(tr(R.string.design_last_round),summary) { show(1) }.apply { layoutParams=LinearLayout.LayoutParams(-1,-2); setPadding(0,0,0,0); setTextColor(palette.secondary); textSize=13f }
-        lastSummary=label("",16f).apply { setPadding(0,0,0,dp(8)); setLineSpacing(dp(3).toFloat(),1f) }
+        // Leave space for a localized 12-hour time when the display is narrow or type is enlarged.
+        val stackAction=resources.configuration.run { screenWidthDp-76 < 284*fontScale }
+        pending=statistic(R.string.design_round_notices,0.82f)
+        nextCheck=statistic(R.string.design_next_check_label,1.12f)
+        analyzeButton=quietAction(tr(R.string.design_analyze),if(stackAction) info else stats,"arrow") {
+            BatchEngine.trigger(this); show(0); toast(tr(R.string.analysis_started))
+        }.apply {
+            if(!stackAction) layoutParams=LinearLayout.LayoutParams(0,-2,1.05f)
+            minWidth=0; setPadding(0,0,0,0)
+            gravity=Gravity.CENTER_VERTICAL or (if(stackAction) Gravity.START else Gravity.END)
+            compoundDrawablePadding=dp(4); textSize=14f; contentDescription=tr(R.string.analyze_now)
+        }
+        val summary=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(4),dp(9),dp(4),0) }
+        content.addView(summary)
+        quietAction(tr(R.string.design_last_round),summary) { historyTab=0; show(1) }.apply { layoutParams=LinearLayout.LayoutParams(-1,-2); setPadding(0,0,0,0); setTextColor(palette.secondary); textSize=13f }
+        lastSummary=label("",16f,parent=summary).apply { setPadding(0,0,0,dp(8)); setLineSpacing(dp(3).toFloat(),1f) }
         focusAlerts=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; content.addView(focusAlerts)
+        if(settings.enabled && settings.destination==DeliveryTarget.LOCAL) {
+            localStatusView=label("",14f)
+            refreshLocalStatus()
+        }
         update()
     }
     private fun showDimFocus(session: DimFocusDialog.Session) {
@@ -306,7 +337,7 @@ class MainActivity : Activity() {
             else -> R.string.dim_start
         })
         button.contentDescription=label
-        val moon=UiSymbols.drawable(this,"moon",green,18)
+        val moon=UiSymbols.drawable(this,"moon",accent,18)
         val alignment=if(Build.VERSION.SDK_INT>=29) ImageSpan.ALIGN_CENTER else ImageSpan.ALIGN_BOTTOM
         button.text=SpannableString("\uFFFC\u2002$label").apply {
             setSpan(ImageSpan(moon,alignment),0,1,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -339,7 +370,8 @@ class MainActivity : Activity() {
     private fun applyDuration(minutes: Int,current: Boolean) {
         if(current) toast(if(TimerEngine.adjustRemaining(this,minutes)) tr(R.string.duration_changed) else tr(R.string.duration_finished))
         else { settings.minutes=minutes; FocusWidgets.refresh(this); toast(tr(R.string.duration_default_saved,minutes)) }
-        show(0)
+        update(animateClock=false)
+        focusProgress?.respond()
     }
     private fun update(animateClock: Boolean=resumed) {
         Store(this).use { db ->
@@ -353,7 +385,8 @@ class MainActivity : Activity() {
                 text=name
                 contentDescription=tr(R.string.focus_mode_menu_description,name)
             }
-            analyzeButton?.apply { isEnabled=t.state!="IDLE" && db.pendingCount()>0; alpha=if(isEnabled) 1f else 0.45f }
+            val count=db.pendingCount()
+            analyzeButton?.apply { isEnabled=t.state!="IDLE" && count>0; alpha=if(isEnabled) 1f else 0.45f }
             startButton?.apply { visibility=if(t.state=="RUNNING") View.GONE else View.VISIBLE; text=if(t.state=="PAUSED") tr(R.string.timer_resume) else tr(R.string.timer_start) }
             pauseButton?.visibility=if(t.state=="RUNNING") View.VISIBLE else View.GONE
             updateDimButton(t.state)
@@ -366,10 +399,11 @@ class MainActivity : Activity() {
             }
             val last=db.batches().firstOrNull()
             focusProgress?.progress=if(t.state=="IDLE") 1f else (millis.toFloat()/t.interval.coerceAtLeast(1)).coerceIn(0f,1f)
-            pending?.text=tr(R.string.design_notice_count,db.pendingCount())
+            pending?.text=tr(R.string.design_notice_count,count)
             nextCheck?.text=if(t.state=="RUNNING") android.text.format.DateFormat.getTimeFormat(this).format(Date(t.end)) else "—"
             lastSummary?.apply {
-                text=last?.let { if(it.message.isNotBlank()) it.message else stateName(it.state) } ?: tr(R.string.no_batches)
+                (parent as View).visibility=if(last==null) View.GONE else View.VISIBLE
+                text=last?.let { if(it.message.isNotBlank()) it.message else stateName(it.state) }.orEmpty()
                 setTextColor(if(last!=null && last.message.isBlank()) batchStateColor(last.state) else ink)
             }
             focusAlerts?.let { alerts ->
@@ -389,17 +423,28 @@ class MainActivity : Activity() {
     private fun time(t: Long)=SimpleDateFormat(tr(R.string.date_pattern),Locale.forLanguageTag(settings.language.tag)).format(Date(t))
     private fun briefTime(at: Long): String = SimpleDateFormat("MM-dd HH:mm",Locale.forLanguageTag(settings.language.tag)).format(Date(at))
     private fun history() {
-        label(tr(R.string.nav_notices),24f,true)
-        val tools=row()
-        quietAction(tr(R.string.design_filters),tools) { show(3) }.layoutParams=LinearLayout.LayoutParams(0,-2,1f)
-        quietAction(tr(R.string.refresh),tools,"refresh") { show(1) }.layoutParams=LinearLayout.LayoutParams(-2,-2)
+        quietAction(tr(R.string.design_filters),headerActions,"",palette.secondary) { show(3) }.apply {
+            setCompoundDrawables(null,null,null,null); layoutParams=LinearLayout.LayoutParams(-2,-2)
+            textSize=14f; minWidth=0
+        }
+        headerActions.addView(ImageButton(this).apply {
+            contentDescription=tr(R.string.refresh)
+            setImageDrawable(UiSymbols.drawable(this@MainActivity,"refresh",accent,21))
+            setBackgroundColor(Color.TRANSPARENT); setOnClickListener { show(1) }
+        },LinearLayout.LayoutParams(dp(48),dp(48)))
         val tabs=row()
         listOf(R.string.design_summaries,R.string.design_notifications).forEachIndexed { index,title ->
-            button(tr(title),tabs) { historyTab=index; show(1) }.apply {
+            button(tr(title),tabs) { if(historyTab!=index) { historyTab=index; show(1) } }.apply {
                 isSelected=historyTab==index
-                background=GradientDrawable().apply { setColor(if(isSelected) palette.selected else Color.TRANSPARENT); cornerRadius=dp(12).toFloat() }
-                setTextColor(if(isSelected) green else palette.secondary)
-                layoutParams=LinearLayout.LayoutParams(0,dp(48),1f).apply { marginEnd=dp(4) }
+                background=null; textSize=17f; minWidth=dp(48); minimumHeight=dp(48)
+                setPadding(dp(3),dp(6),dp(3),dp(8))
+                setTextColor(if(isSelected) ink else palette.secondary)
+                UiStyle.text(this,if(isSelected) 600 else 400)
+                if(isSelected) {
+                    foregroundGravity=Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    foreground=GradientDrawable().apply { setColor(accent); setSize(dp(22),dp(3)); cornerRadius=dp(2).toFloat() }
+                }
+                layoutParams=LinearLayout.LayoutParams(-2,-2).apply { marginEnd=dp(20) }
             }
         }
         Store(this).use { db ->
@@ -408,9 +453,10 @@ class MainActivity : Activity() {
             if(batches.isEmpty()) label(tr(R.string.history_empty),13f)
             batches.forEach { b ->
                 val c=card()
-                label("",12f,parent=c).text=coloredStatus("${briefTime(b.created)} · ",stateName(b.state),batchStateColor(b.state))
-                if(b.message.isNotBlank()) label(b.message,17f,parent=c).setTextIsSelectable(true)
-                label(targetName(b.target),12f,parent=c).setTextColor(palette.secondary)
+                if(b.message.isNotBlank()) label(b.message,17f,parent=c).apply {
+                    setTextIsSelectable(true); setLineSpacing(dp(3).toFloat(),1f)
+                }
+                label("",13f,parent=c).text=coloredStatus("${briefTime(b.created)} · ${targetName(b.target)} · ",stateName(b.state),batchStateColor(b.state))
                 if(b.instantKey.isNotEmpty()) label(tr(R.string.codes_record),12f,parent=c)
                 if(b.error.isNotBlank()) label(LocaleHelper.renderError(this,b.error),14f,parent=c).setTextColor(palette.error)
                 val unprocessed=b.state in setOf("QUEUED","WAITING_RETRY","FAILED")
@@ -431,27 +477,29 @@ class MainActivity : Activity() {
             } else {
                 val notices=db.recent()
                 if(notices.isEmpty()) label(tr(R.string.design_no_notifications),14f)
-                notices.forEach { n -> noticeCard(content,n,false) }
+                else {
+                    val list=card().apply { setPadding(dp(16),dp(2),dp(12),dp(4)) }
+                    notices.forEachIndexed { i,n ->
+                        if(i>0) divider(list,0)
+                        noticeRow(list,n,false)
+                    }
+                }
             }
         }
     }
-    private fun noticeCard(parent: LinearLayout,n: Notice,audit: Boolean) {
-        val c=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(12),dp(16),dp(16))
-            background=GradientDrawable().apply { setColor(palette.surface); cornerRadius=dp(16).toFloat() }
-        }
-        parent.addView(c,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
+    private fun noticeRow(c: LinearLayout,n: Notice,audit: Boolean) {
         val header=row(c)
-        val source=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        header.addView(source,LinearLayout.LayoutParams(0,-2,1f))
-        label("${n.app} · ${n.title}",14f,true,source)
-        label(briefTime(n.at),12f,parent=source).apply { setTextColor(palette.secondary); setPadding(0,0,0,0) }
+        label(listOf(n.app,n.title).filter(String::isNotBlank).joinToString(" · "),14f,true,header).apply {
+            layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(8) }
+        }
+        label(briefTime(n.at),12f,parent=header).layoutParams=LinearLayout.LayoutParams(-2,-2)
         quietAction("",header,"more") { filterNotice(n) }.apply {
             layoutParams=LinearLayout.LayoutParams(dp(48),dp(48)); setPadding(dp(14),dp(12),dp(14),dp(12))
             contentDescription=tr(R.string.filter_notice); tooltipText=contentDescription
         }
-        divider(c,6)
-        label(n.body.ifBlank { tr(R.string.body_hidden) },16f,parent=c).apply { setTextIsSelectable(true); setLineSpacing(dp(2).toFloat(),1f) }
+        label(n.body.ifBlank { tr(R.string.body_hidden) },16f,parent=c).apply {
+            setPadding(0,0,dp(4),dp(16)); setTextIsSelectable(true); setLineSpacing(dp(2).toFloat(),1f)
+        }
         if(audit && Store(this).use { it.isFiltered(n) }) label(tr(R.string.audit_filtered),12f,parent=c)
     }
     private fun showNotices(notices: List<Notice>,audit: Boolean=false,batch: Batch?=null) {
@@ -464,7 +512,7 @@ class MainActivity : Activity() {
             if(batch.error.isNotBlank()) label(LocaleHelper.renderError(this,batch.error),13f,parent=list).setTextColor(palette.error)
         }
         label(if(audit) tr(R.string.audit_help) else tr(R.string.unprocessed_help),12f,parent=list)
-        notices.forEach { noticeCard(list,it,audit) }
+        notices.forEach { divider(list,0); noticeRow(list,it,audit) }
         noticeDialog=alert().setTitle(tr(R.string.batch_complete_records)).setView(ScrollView(this).apply { addView(list) }).setPositiveButton(tr(R.string.close),null).show()
     }
     private fun filterNotice(n: Notice) {
@@ -503,7 +551,6 @@ class MainActivity : Activity() {
         val generalViews=(0 until content.childCount).map { content.getChildAt(it) }
         generalViews.forEach { content.removeView(it) }
         val retainedForm=savedForm
-        label(tr(R.string.nav_settings),24f,true)
         val aiStart=content.childCount
         label(tr(R.string.design_ai_group),17f,true)
         var selected=retainedForm?.selected ?: settings.provider
@@ -767,15 +814,16 @@ class MainActivity : Activity() {
     private fun refreshLocalStatus() {
         val state=LocalNotifier.status(this)
         localStatusView?.apply {
+            if(page==0) visibility=if(state==LocalNoticeStatus.READY) View.GONE else View.VISIBLE
             text=tr(when(state) {
                 LocalNoticeStatus.READY -> R.string.local_status_ready
-                LocalNoticeStatus.PERMISSION_MISSING -> if(page==2) R.string.design_local_permission else R.string.local_status_permission
-                LocalNoticeStatus.APP_BLOCKED -> if(page==2) R.string.design_local_app else R.string.local_status_app
-                LocalNoticeStatus.CHANNEL_BLOCKED -> if(page==2) R.string.design_local_channel else R.string.local_status_channel
+                LocalNoticeStatus.PERMISSION_MISSING -> if(page==5) R.string.local_status_permission else R.string.design_local_permission
+                LocalNoticeStatus.APP_BLOCKED -> if(page==5) R.string.local_status_app else R.string.design_local_app
+                LocalNoticeStatus.CHANNEL_BLOCKED -> if(page==5) R.string.local_status_channel else R.string.design_local_channel
             })
             setTextColor(availabilityColor(state==LocalNoticeStatus.READY))
             UiStyle.text(this,if(state==LocalNoticeStatus.READY) 400 else 500)
-            if(page==2 && state!=LocalNoticeStatus.READY) {
+            if(page!=5 && state!=LocalNoticeStatus.READY) {
                 minimumHeight=dp(48); gravity=Gravity.CENTER_VERTICAL
                 setCompoundDrawables(null,null,UiSymbols.drawable(this@MainActivity,"arrow",palette.error,20),null)
                 setOnClickListener { show(5) }

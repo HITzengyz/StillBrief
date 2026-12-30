@@ -1,9 +1,12 @@
 package com.focusinbox.app
 
+import android.animation.ValueAnimator
 import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -39,10 +42,16 @@ class DimFocusDialog(base: Context, val session: Session) :
     }
 
     private val screen = LinearLayout(context)
-    private val clock = TextView(context)
+    private val clock = CountdownTextView(context)
     private val controls = LinearLayout(context)
     private val toggle = Button(context)
-    private val hideControls = Runnable { setControls(false) }
+    private var lastMinute = -1L
+    private val hideControls = Runnable {
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            controls.animate().alpha(0f).translationY(dp(9).toFloat()).setDuration(180)
+                .withEndAction { setControls(false) }.start()
+        } else setControls(false)
+    }
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,16 +79,22 @@ class DimFocusDialog(base: Context, val session: Session) :
         clock.apply {
             id = R.id.dim_clock
             gravity = Gravity.CENTER
-            setTextColor(0xff99b8ae.toInt())
+            setTextColor(0xff99c9ff.toInt())
             maxLines = 1
-            UiStyle.text(this, 350, numbers = true)
+            UiStyle.text(this, 430, numbers = true)
             if (session.processingSince == null)
                 setAutoSizeTextTypeUniformWithConfiguration(16, 84, 2, TypedValue.COMPLEX_UNIT_SP)
             else setAutoSizeTextTypeUniformWithConfiguration(12, 24, 1, TypedValue.COMPLEX_UNIT_SP)
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 // Padding bounds the maximum displacement, even on a small landscape display.
                 setPadding(width / 8, height / 4, width / 8, height / 4)
-                positionClock()
+                if (width > 0 && !session.finished && session.processingSince == null) {
+                    val line = (width - paddingLeft - paddingRight).toFloat()
+                    paint.shader = LinearGradient(line * .12f, 0f, line * .88f, 0f,
+                        intArrayOf(0xff6edcff.toInt(), 0xff50aeff.toInt(), 0xff7d98ff.toInt()),
+                        null, Shader.TileMode.CLAMP)
+                }
+                positionClock(animate = false)
             }
         }
         screen.addView(clock, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -89,7 +104,7 @@ class DimFocusDialog(base: Context, val session: Session) :
             setPadding(dp(20), 0, dp(20), dp(24))
             addView(TextView(context).apply {
                 setText(R.string.dim_hint)
-                setTextColor(0xff92a49f.toInt())
+                setTextColor(0xff8c9cb2.toInt())
                 textSize = 13f
                 gravity = Gravity.CENTER
                 UiStyle.text(this)
@@ -114,13 +129,13 @@ class DimFocusDialog(base: Context, val session: Session) :
             button.textSize = 15f
             button.minimumHeight = dp(52)
             button.setPadding(dp(8), dp(10), dp(8), dp(10))
-            button.setTextColor(if (button === toggle) 0xffb1d7ca.toInt() else 0xffbdc6c3.toInt())
+            button.setTextColor(if (button === toggle) 0xffa6d6ff.toInt() else 0xffbdc8d8.toInt())
             UiStyle.text(button, 500)
             val shape = GradientDrawable().apply {
-                setColor(if (button === toggle) 0xff152b25.toInt() else 0xff181b1a.toInt())
-                cornerRadius = dp(14).toFloat()
+                setColor(if (button === toggle) 0xff0b2547.toInt() else 0xff141a24.toInt())
+                cornerRadius = dp(26).toFloat()
             }
-            button.background = RippleDrawable(ColorStateList.valueOf(0x2264a993), shape, null)
+            button.background = RippleDrawable(ColorStateList.valueOf(0x2264aaff), shape, null)
             actions.addView(button, LinearLayout.LayoutParams(0, -2, 1f).apply {
                 if (button === exit) marginStart = dp(12)
             })
@@ -152,9 +167,12 @@ class DimFocusDialog(base: Context, val session: Session) :
 
     private fun setControls(visible: Boolean) {
         screen.removeCallbacks(hideControls)
+        controls.animate().cancel()
         session.controlsVisible = visible
-        controls.visibility = if (visible) View.VISIBLE else View.GONE
+        // Keep the controls' measured space so showing them never resizes the digits.
+        controls.visibility = if (visible) View.VISIBLE else View.INVISIBLE
         clock.visibility = if (visible || !session.hidden) View.VISIBLE else View.INVISIBLE
+        if (!visible && session.hidden) clock.settle()
         window!!.attributes = window!!.attributes.apply {
             screenBrightness = when {
                 visible -> 0.12f
@@ -163,6 +181,11 @@ class DimFocusDialog(base: Context, val session: Session) :
             }
         }
         if (visible) {
+            val animate = ValueAnimator.areAnimatorsEnabled()
+            controls.alpha = if (animate) 0f else 1f
+            controls.translationY = if (animate) dp(14).toFloat() else 0f
+            if (animate) controls.animate().alpha(1f).translationY(0f).setDuration(240)
+                .setInterpolator(UiMotion.ease).start()
             toggle.setText(if (session.hidden) R.string.dim_show_clock else R.string.dim_hide_clock)
             val timeout = if (Build.VERSION.SDK_INT >= 29) {
                 context.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(
@@ -171,18 +194,28 @@ class DimFocusDialog(base: Context, val session: Session) :
             } else CONTROLS_MS
             screen.postDelayed(hideControls, timeout.toLong())
         }
-        positionClock()
+        positionClock(animate = clock.isShown && !session.hidden)
     }
 
-    private fun positionClock() {
-        val minute = if (session.controlsVisible) 0L else (SystemClock.elapsedRealtime() - session.enteredAt) / 60_000L
+    private fun positionClock(animate: Boolean) {
+        val minute = if (session.controlsVisible) -1L else (SystemClock.elapsedRealtime() - session.enteredAt) / 60_000L
+        if (animate && minute == lastMinute) return
+        lastMinute = minute
         // Start centered. Coprime cycles spread the digits across 323 positions before repeating.
         fun offset(steps: Int, stride: Int): Float {
             val center = steps / 2
-            return (center - (minute * stride + center) % steps) / center.toFloat()
+            return (center - (minute.coerceAtLeast(0L) * stride + center) % steps) / center.toFloat()
         }
-        clock.translationX = clock.paddingLeft * offset(19, 7)
-        clock.translationY = clock.paddingTop * offset(17, 8)
+        val x = clock.paddingLeft * offset(19, 7)
+        val y = clock.paddingTop * offset(17, 8) + if (session.controlsVisible) 0f else controls.measuredHeight / 2f
+        clock.animate().cancel()
+        if (animate && clock.isShown && clock.hasWindowFocus() && ValueAnimator.areAnimatorsEnabled()) {
+            clock.animate().translationX(x).translationY(y).setDuration(if (minute > 0) 880L else 360L)
+                .setInterpolator(UiMotion.ease).start()
+        } else {
+            clock.translationX = x
+            clock.translationY = y
+        }
     }
 
     fun render(timer: Store.Timer, db: Store) {
@@ -199,6 +232,8 @@ class DimFocusDialog(base: Context, val session: Session) :
             val now = SystemClock.elapsedRealtime()
             val since = session.processingSince ?: now.also {
                 session.processingSince = it
+                clock.paint.shader = null
+                clock.settle()
                 clock.setAutoSizeTextTypeUniformWithConfiguration(12, 24, 1, TypedValue.COMPLEX_UNIT_SP)
             }
             if (now - since >= MAX_PROCESSING_MS || !db.hasPendingSummary(session.roundId)) {
@@ -209,14 +244,16 @@ class DimFocusDialog(base: Context, val session: Session) :
         }
         val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         if (window!!.attributes.flags and flag == 0) window!!.addFlags(flag)
-        if (clock.text != text) clock.text = text
-        positionClock()
+        if (clock.text != text) clock.setCountdown(text, animate = clock.isShown)
+        positionClock(animate = true)
     }
 
     private fun finishDisplay() {
         session.finished = true
         releaseScreen()
         setControls(false)
+        clock.paint.shader = null
+        clock.settle()
         screen.contentDescription = context.getString(R.string.dim_return)
         clock.setAutoSizeTextTypeUniformWithConfiguration(12, 24, 1, TypedValue.COMPLEX_UNIT_SP)
         clock.setText(R.string.dim_finished)
@@ -229,6 +266,9 @@ class DimFocusDialog(base: Context, val session: Session) :
 
     override fun onStop() {
         screen.removeCallbacks(hideControls)
+        controls.animate().cancel()
+        clock.animate().cancel()
+        clock.settle()
         releaseScreen()
         super.onStop()
     }

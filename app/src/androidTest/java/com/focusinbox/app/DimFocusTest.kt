@@ -110,6 +110,28 @@ class DimFocusTest {
         assertEquals(first, timer())
     }
 
+    @Test fun hidingDuringATickStopsTheRollAndPeekingDoesNotResizeTheClock() {
+        val dialog=enter()
+        val clock=dialog.findViewById<CountdownTextView>(R.id.dim_clock)
+        await { clock.isLaidOut && clock.hasWindowFocus() && clock.text.isNotBlank() }
+        val round=timer()
+        ins.runOnMainSync {
+            val size=clock.textSize
+            assertNotNull(clock.paint.shader)
+            clock.setCountdown("25:00",false)
+            clock.setCountdown("24:59")
+            assertEquals(android.animation.ValueAnimator.areAnimatorsEnabled(),clock.isTransitionRunning)
+            dialog.findViewById<View>(R.id.dim_toggle_clock).performClick()
+            assertFalse(clock.isTransitionRunning)
+            assertFalse(clock.isShown)
+            dialog.findViewById<View>(R.id.dim_screen).performClick()
+            assertTrue(clock.isShown)
+            assertEquals(size,clock.textSize,0f)
+            dialog.dismiss()
+        }
+        assertEquals(round,timer())
+    }
+
     @Test fun automaticThemeChangesKeepTheSameBlackWindowAndDeadline() {
         val dialog = enter()
         val initial = timer()

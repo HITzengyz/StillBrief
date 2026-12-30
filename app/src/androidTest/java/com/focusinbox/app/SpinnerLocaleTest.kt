@@ -77,16 +77,16 @@ class SpinnerLocaleTest {
         onMain { pickers()[0].setSelection(UiLanguage.entries.indexOf(language),false) }
         await { onMain { activity.resources.configuration.locales[0].language==language.tag && Settings(activity).language==language } }
     }
-    private fun mint(color: Int) { assertTrue("Expected mint/green rather than OEM accent",Color.green(color)>Color.red(color) && Color.green(color)>Color.blue(color)) }
     private fun activeNode(id: String): AccessibilityNodeInfo?=instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByViewId(id)?.firstOrNull()
     private fun awaitNode(id: String): AccessibilityNodeInfo {
         val end=SystemClock.uptimeMillis()+3000
         while(SystemClock.uptimeMillis()<end) { activeNode(id)?.let { return it }; SystemClock.sleep(30) }
         throw AssertionError("Missing control: $id")
     }
-    @Test fun allSettingsSpinnersUseMintRowsAndDoNotStyleMeasurementParents() {
+    @Test fun allSettingsSpinnersUseAppColorsAndDoNotStyleMeasurementParents() {
         openSettings()
         onMain {
+            val palette=Palette(activity)
             val all=views(content()).filterIsInstance<Spinner>().toList(); assertEquals(4,all.size); assertTrue(all.all { it is MintSpinner })
             all.forEach { spinner ->
                 assertEquals(Spinner::class.java.name,spinner.createAccessibilityNodeInfo().className.toString())
@@ -95,15 +95,18 @@ class SpinnerLocaleTest {
                 val popup=ListView(activity).apply { layout(0,0,400,200) }
                 val row=adapter.getDropDownView(spinner.selectedItemPosition,null,popup)
                 assertTrue(row is TextView); assertTrue(popup.clipToOutline)
-                row.isPressed=true; mint((row.background.current as ColorDrawable).color)
-                row.isPressed=false; row.isActivated=true; mint((row.background.current as ColorDrawable).color)
-                popup.selector.state=intArrayOf(android.R.attr.state_pressed); mint((popup.selector.current as ColorDrawable).color)
+                row.isPressed=true
+                assertEquals(palette.ripple,(row.background.current as ColorDrawable).color)
+                row.isPressed=false; row.isActivated=true
+                assertEquals(palette.selected,(row.background.current as ColorDrawable).color)
+                popup.selector.state=intArrayOf(android.R.attr.state_pressed)
+                assertEquals(palette.ripple,(popup.selector.current as ColorDrawable).color)
                 // Drawing sets the new background bounds, just as the attached popup does.
                 val bitmap=Bitmap.createBitmap(400,200,Bitmap.Config.ARGB_8888)
                 popup.draw(Canvas(bitmap)); bitmap.recycle()
                 val outline=Outline(); popup.outlineProvider.getOutline(popup,outline); assertTrue(outline.radius>0f)
                 val attributes=spinner.popupContext.obtainStyledAttributes(intArrayOf(android.R.attr.colorControlHighlight))
-                try { mint(attributes.getColor(0,Color.MAGENTA)) } finally { attributes.recycle() }
+                try { assertEquals(palette.ripple,attributes.getColor(0,Color.MAGENTA)) } finally { attributes.recycle() }
                 val temporary=FrameLayout(activity); val sentinel=ColorDrawable(Color.RED); temporary.background=sentinel
                 adapter.getDropDownView(0,null,temporary)
                 assertSame(sentinel,temporary.background); assertFalse(temporary.clipToOutline)

@@ -28,7 +28,7 @@ class DurationPicker(baseContext: Context,initialMinutes: Int,private val headin
     private var numericDialog: AlertDialog?=null
     private val chips=linkedMapOf<Int,Button>()
     private val palette=Appearance.palette(context)
-    private val green=palette.accent
+    private val accent=palette.accent
     private fun dp(value: Int)=(value*context.resources.displayMetrics.density).toInt()
     init { dial.setMinutes(initialMinutes); setCancelable(true); setCanceledOnTouchOutside(true) }
     private fun label(text: String,size: Float,color: Int=palette.text)=TextView(context).apply {
@@ -38,8 +38,8 @@ class DurationPicker(baseContext: Context,initialMinutes: Int,private val headin
     private fun action(text: String,primary: Boolean=false)=Button(context).apply {
         this.text=text; isAllCaps=false; textSize=15f; UiStyle.text(this,500,numbers=true); stateListAnimator=null; elevation=0f
         minimumHeight=dp(52); minWidth=0; setPadding(dp(12),dp(10),dp(12),dp(10))
-        background=shape(if(primary) green else palette.control,14)
-        setTextColor(if(primary) palette.onAccent else green)
+        background=if(primary) UiStyle.primary(context) else shape(palette.control,14)
+        setTextColor(if(primary) palette.onAccent else accent)
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,7 +83,7 @@ class DurationPicker(baseContext: Context,initialMinutes: Int,private val headin
                     tag=minutes; textSize=14f; minimumHeight=dp(48); setPadding(dp(8),dp(8),dp(8),dp(8))
                     background=shape(palette.control,12)
                     contentDescription=context.getString(R.string.minutes_value,minutes)
-                    setOnClickListener { dial.setMinutes(minutes) }
+                    setOnClickListener { dial.selectPreset(minutes) }
                 }
                 chips[minutes]=chip
                 row.addView(chip,LinearLayout.LayoutParams(0,-2,1f).apply { leftMargin=dp(3); rightMargin=dp(3) })
@@ -120,8 +120,8 @@ class DurationPicker(baseContext: Context,initialMinutes: Int,private val headin
     private fun updateChips() {
         chips.forEach { (minutes,chip) ->
             val selected=minutes==dial.minutes
-            chip.isSelected=selected; chip.setTextColor(if(selected) palette.onAccent else green)
-            (chip.background as GradientDrawable).setColor(if(selected) green else palette.control)
+            chip.isSelected=selected; chip.setTextColor(if(selected) palette.onAccent else accent)
+            (chip.background as GradientDrawable).setColor(if(selected) accent else palette.control)
         }
     }
     private fun exactInput() {
