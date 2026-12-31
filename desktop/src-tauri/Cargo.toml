@@ -1,0 +1,49 @@
+[package]
+name = "stillbrief"
+version = "1.4.0"
+edition = "2021"
+license = "MIT"
+default-run = "StillBrief"
+
+[[bin]]
+name = "StillBrief"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = {version="2", features=["deep-link"]}
+tauri-plugin-deep-link = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-clipboard-manager = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+native-tls = "0.2"
+base64 = "0.22"
+sha2 = "0.10"
+qrcode = { version = "0.14", default-features = false }
+uuid = { version="1", features=["v4"] }
+time = {version="0.3", features=["formatting"]}
+tempfile = "3"
+tokio = {version = "1", features = ["time","sync","macros"]}
+
+[target.'cfg(target_os="macos")'.dependencies]
+security-framework = "3"
+[target.'cfg(target_os="windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography", "Win32_System_Memory"] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+strip = "symbols"
+opt-level = "s"
+codegen-units = 8
+
+[profile.dev]
+debug = 0
+incremental = false

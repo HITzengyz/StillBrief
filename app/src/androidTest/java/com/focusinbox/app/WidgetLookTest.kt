@@ -19,6 +19,7 @@ class WidgetLookTest {
             for(shape in WidgetShape.entries) {
                 fun views(style: WidgetStyle,panel: WidgetPanel=WidgetPanel.THEME,state: WidgetState=normal)=when(shape) {
                     WidgetShape.COMPACT -> FocusWidgets.renderCompact(c,88,state,time,look=WidgetLook(style,panel))
+                    WidgetShape.TODAY -> FocusWidgets.render(c,88,true,state,time,look=WidgetLook(style,panel),today=TodayText("阅读","15:00"))
                     WidgetShape.QUICK -> FocusWidgets.renderQuick(c,88,state,time,look=WidgetLook(style,panel))
                     else -> FocusWidgets.render(c,88,shape==WidgetShape.WIDE,state,time,look=WidgetLook(style,panel))
                 }

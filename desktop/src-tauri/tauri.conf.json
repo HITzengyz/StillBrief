@@ -1,0 +1,20 @@
+{
+  "productName": "StillBrief",
+  "identifier": "com.focusinbox.stillbrief",
+  "build": { "frontendDist": "../app" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "capabilities": []
+    }
+  },
+  "bundle": {
+    "active": true,
+    "category": "Productivity",
+    "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"],
+    "macOS": { "minimumSystemVersion": "14.5" }
+  },
+  "plugins": { "deep-link": { "desktop": { "schemes": ["stillbrief"] } } }
+}

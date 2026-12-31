@@ -49,13 +49,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-StillBrief Desktop uses Electron. Desktop archives include Electron's LICENSE
-and LICENSES.chromium.html in the application directory on Windows and under
-StillBrief.app/Contents/Resources on macOS. The desktop packaging tools use
-resedit and pe-library (MIT) to build the Windows executable.
+StillBrief Desktop uses Tauri 2 (MIT or Apache-2.0), wry and the operating
+system WebView. See the desktop archive's NOTICE.txt for Rust dependencies.
+Windows builds include the Microsoft Edge WebView2 Loader from webview2-com-sys.
+Desktop QR generation uses the Rust qrcode library (MIT or Apache-2.0).
+The optional legacy pairing migration script runs with Electron (MIT).
 
-Desktop QR generation uses qrcode-generator 2.0.4 by Kazuhiko Arase (MIT).
-The vendored qrcode.cjs includes the copyright and license.
 Android QR scanning uses ZXing core 3.5.3 and ZXing Android Embedded 4.3.0
 (JourneyApps), Apache License 2.0. See LICENSES/Gradle-Apache-2.0.txt.
 https://github.com/zxing/zxing

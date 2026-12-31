@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>息间 · StillBrief</title>
 <link rel="stylesheet" href="./style.css">
 <script src="./book.js" defer></script>
@@ -36,7 +35,7 @@
       <div class="switch"><button data-do="day">日</button><button data-do="week">周</button></div>
       <button class="solid" data-do="add" aria-label="新建计划"><span data-icon="plus"></span><span class="addword">新建</span></button>
     </div>
-    <div class="chart"></div><div id="message" role="status" hidden></div>
+    <div class="chart" role="region" aria-label="日程时间轴" tabindex="0"></div><div id="message" role="status" hidden></div>
     <div class="foot" aria-label="专注控制">
       <span class="focusicon" data-icon="focus"></span>
       <div class="nowtask"><b class="focusname">自由专注</b><small class="elapsed"></small></div>
@@ -65,6 +64,9 @@
       <div class="line between"><strong>设置</strong><button class="ic" data-do="close" aria-label="关闭" data-icon="x"></button></div>
       <label>外观<select id="theme"><option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
       <label>每轮专注（分钟）<input id="period" type="number" min="1" max="180"></label>
+      <label id="desktop-card" hidden>桌面小组件<select id="desktop_widget">
+        <option value="off">关闭</option><option value="small">小号 · 专注</option><option value="medium">中号 · 专注与日程</option>
+      </select></label>
       <label>侧栏显示本周目标<input type="checkbox" id="goals"></label>
       <hr>
       <strong>电脑与手机</strong>

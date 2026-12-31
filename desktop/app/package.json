@@ -1,8 +1,0 @@
-{
-  "name": "stillbrief",
-  "version": "1.2.0",
-  "productName": "StillBrief",
-  "description": "息间 · 计划与实际",
-  "main": "main.cjs",
-  "license": "MIT"
-}

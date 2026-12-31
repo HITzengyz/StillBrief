@@ -1,0 +1,10 @@
+<resources>
+    <string name="widget_today_name">StillBrief · Today &amp; focus</string>
+    <string name="widget_today_shape">Today &amp; focus 4 × 2</string>
+    <string name="widget_today_description">See your current and upcoming plans. Control focus, check the countdown and analyze notifications.</string>
+    <string name="widget_today_sample">Organize reading notes</string>
+    <string name="widget_today_next">Next　15:00　Team meeting</string>
+    <string name="widget_pin">Add to home screen</string>
+    <string name="widget_pin_manual">Touch and hold an empty area on your home screen, open Widgets, then find StillBrief.</string>
+    <string name="widget_more">More widgets</string>
+</resources>

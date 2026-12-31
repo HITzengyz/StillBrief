@@ -192,3 +192,47 @@ html{color-scheme:light dark}body{margin:0;overflow:hidden}
 #sbdesk26 #scan-note{padding:20px;color:var(--blue)}
 #sbdesk26 .config:has(+ #scan[open]){visibility:hidden}
 #sbdesk26 .config:has(+ #scan[open])::backdrop{background:transparent}
+
+/* The Mac title bar is owned by AppKit. Keep a flat reading surface below it. */
+#sbdesk26.toolbar .top{display:none}
+#sbdesk26.toolbar .float{top:12px}
+#sbdesk26.toolbar aside{gap:17px;border:0;padding:0 16px 12px}
+#sbdesk26.toolbar .brand{height:46px;font-size:15px;padding-top:6px}
+#sbdesk26.toolbar .brand>svg{width:23px;height:23px}
+#sbdesk26.toolbar .sync{border-radius:11px;padding-inline:10px}
+#sbdesk26.toolbar .chart{border-left:1px solid var(--rule)}
+#sbdesk26.toolbar .tz,#sbdesk26.toolbar .colhead{border-top:none}
+#sbdesk26.toolbar .config{border-radius:23px}
+#sbdesk26.toolbar .config select{width:158px}
+#sbdesk26.toolbar .config hr{margin-top:15px}
+#sbdesk26.toolbar .softbtn,#sbdesk26.toolbar .solid{border-radius:20px}
+#sbdesk26.toolbar .foot .action{width:37px;height:37px}
+#sbdesk26.toolbar .foot .action:active{transform:scale(.97)}
+#sbdesk26 .chart:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#sbdesk26 .config>.line{flex-wrap:wrap}
+#sbdesk26 .config>.line:not(.between)>button{min-height:32px}
+
+/* Under Windows, let Mica show around the calendar. Keep system caption buttons
+   for Win+Z, Snap Layouts and high contrast mode. */
+#sbdesk26[data-platform=windows]{font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif}
+#sbdesk26[data-platform=windows] .frame{background:color-mix(in srgb,var(--rail) 76%,transparent)}
+#sbdesk26[data-platform=windows] aside{background:transparent;border-right:0}
+#sbdesk26[data-platform=windows] .top{padding-inline:12px}
+#sbdesk26[data-platform=windows] .chart{background:var(--paper);border-radius:10px 0 0;box-shadow:0 0 0 1px var(--rule)}
+#sbdesk26[data-platform=windows] .action{border-radius:6px}
+#sbdesk26[data-platform=windows] .switch{border-radius:6px;padding:2px}
+#sbdesk26[data-platform=windows] .switch button{border-radius:4px}
+#sbdesk26[data-platform=windows] .switch [aria-pressed=true]{box-shadow:inset 0 -2px var(--accent)}
+#sbdesk26[data-platform=windows] .config,#sbdesk26[data-platform=windows] .float{border-radius:10px}
+#sbdesk26[data-platform=windows] .softbtn,#sbdesk26[data-platform=windows] .solid{border-radius:5px;min-height:32px}
+@container (max-width:810px){
+ #sbdesk26[data-platform=windows] .frame.showrail aside{background:var(--rail)}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+ #sbdesk26[data-platform=windows] .frame{background:var(--rail)}
+}
+@media(forced-colors:active){
+ #sbdesk26 .block,#sbdesk26 button{border:1px solid ButtonText}
+ #sbdesk26 button[aria-pressed=true],#sbdesk26 button:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
+ #sbdesk26 .hair{background:Highlight}
+}

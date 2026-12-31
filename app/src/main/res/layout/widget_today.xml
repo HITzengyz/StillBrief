@@ -1,0 +1,61 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ViewFlipper android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:autoStart="false" android:animateFirstView="true" android:inAnimation="@anim/widget_refresh">
+        <LinearLayout android:id="@+id/today_panel" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:background="@drawable/widget_background" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingVertical="7dp">
+            <RelativeLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                <LinearLayout android:id="@+id/today_open" android:layout_width="match_parent"
+                    android:layout_toStartOf="@+id/today_pause" android:layout_alignWithParentIfMissing="true"
+                    android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="vertical">
+                    <TextView android:id="@+id/today_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/widget_today_sample" android:textSize="16sp" android:textColor="@color/sb_text"
+                        android:fontFamily="sans-serif-medium" android:ellipsize="end" android:maxLines="1" android:includeFontPadding="false" />
+                    <TextView android:id="@+id/today_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" android:textColor="@color/sb_secondary" android:textSize="12sp"
+                        android:text="@string/widget_today_next" android:ellipsize="end" android:maxLines="1" android:includeFontPadding="false" />
+                </LinearLayout>
+                <Button android:id="@id/today_pause" style="@style/TodayWidgetButton"
+                    android:layout_alignParentEnd="true" android:layout_centerVertical="true"
+                    android:visibility="gone" android:layout_marginStart="4dp"
+                    android:background="@drawable/widget_secondary_background" android:text="@string/task_pause"
+                    android:textColor="@color/sb_accent"/>
+            </RelativeLayout>
+            <RelativeLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                <FrameLayout android:id="@+id/widget_time_area" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:layout_toStartOf="@+id/today_controls" android:layout_marginEnd="4dp"
+                    android:layout_above="@+id/widget_caption" android:layout_alignWithParentIfMissing="true"
+                    android:contentDescription="@string/widget_open_focus">
+                    <TextView android:id="@+id/widget_time_static" android:layout_width="match_parent" android:layout_height="match_parent"
+                        android:text="@string/widget_preview_time" android:textSize="30sp" android:textColor="@color/sb_text"
+                        android:fontFeatureSettings="tnum" android:fontFamily="sans-serif-medium" android:gravity="start|center_vertical"
+                        android:maxLines="1" android:includeFontPadding="false" android:autoSizeTextType="uniform"
+                        android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="37sp" android:autoSizeStepGranularity="1sp" />
+                </FrameLayout>
+                <LinearLayout android:id="@id/widget_caption" android:layout_width="match_parent" android:layout_height="18dp"
+                    android:layout_alignParentBottom="true" android:layout_toStartOf="@id/today_controls" android:layout_marginEnd="4dp"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/widget_mode" android:layout_width="wrap_content" android:layout_height="match_parent"
+                        android:gravity="center_vertical" android:textColor="@color/sb_accent" android:text="@string/widget_preview_mode"
+                        android:textSize="11sp" android:layout_marginEnd="4dp" android:maxWidth="48dp" android:ellipsize="end"
+                        android:includeFontPadding="false" android:maxLines="1"/>
+                    <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="match_parent"
+                        android:gravity="center_vertical" android:textColor="@color/sb_secondary" android:text="@string/widget_preview_status"
+                        android:textSize="12sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+                        android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="1sp"
+                        android:ellipsize="end" android:maxLines="1" android:includeFontPadding="false" />
+                </LinearLayout>
+                <LinearLayout android:id="@id/today_controls" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_alignParentEnd="true" android:layout_centerVertical="true" android:orientation="horizontal">
+                    <Button android:id="@+id/widget_primary" style="@style/TodayWidgetButton" android:layout_width="70dp"
+                        android:text="@string/widget_start" android:textColor="@color/sb_on_accent"
+                        android:background="@drawable/widget_primary_background" />
+                    <Button android:id="@+id/widget_secondary" style="@style/TodayWidgetButton"
+                        android:visibility="gone" android:layout_marginStart="6dp" android:text="@string/widget_end_compact"
+                        android:textColor="@color/sb_accent" android:background="@drawable/widget_secondary_background" />
+                </LinearLayout>
+            </RelativeLayout>
+        </LinearLayout>
+    </ViewFlipper>
+    <include layout="@layout/widget_track" />
+</FrameLayout>

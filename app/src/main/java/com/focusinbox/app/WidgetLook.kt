@@ -30,7 +30,7 @@ data class WidgetLook(val style: WidgetStyle=WidgetStyle.INFO,val panel: WidgetP
     fun save(c: Context,id: Int) { prefs(c).edit().putString("style$id",style.name).putString("panel$id",panel.name).apply() }
 }
 
-internal enum class WidgetShape { COMPACT, WIDE, SQUARE, QUICK }
+internal enum class WidgetShape { COMPACT, WIDE, SQUARE, QUICK, TODAY }
 internal data class WidgetTick(val layout: Int,val digits: Boolean,val bar: Boolean)
 internal fun progressValue(left: Long,span: Long)=
     (1000-1000*left.coerceAtLeast(0)/span.coerceAtLeast(1)).coerceIn(0,1000).toInt()
@@ -39,10 +39,10 @@ internal fun progressValue(left: Long,span: Long)=
 internal fun RemoteViews.applyLook(c: Context,shape: WidgetShape,look: WidgetLook,state: WidgetState,
     now: Long,issue: Boolean,action: WidgetAction,primaryLabel: Int) {
     val quick=shape==WidgetShape.QUICK
-    val full=shape==WidgetShape.WIDE || shape==WidgetShape.SQUARE
+    val full=shape==WidgetShape.WIDE || shape==WidgetShape.SQUARE || shape==WidgetShape.TODAY
     val minimal=look.style==WidgetStyle.MINIMAL
     val darkPanel=look.panel!=WidgetPanel.THEME
-    val mode=Appearance.mode(c)
+    val mode=if(shape==WidgetShape.TODAY && darkPanel) AppearanceMode.DARK else Appearance.mode(c)
     fun variant(system: Int,light: Int,dark: Int)=when(mode) {
         AppearanceMode.SYSTEM -> system
         AppearanceMode.LIGHT -> light
@@ -59,7 +59,7 @@ internal fun RemoteViews.applyLook(c: Context,shape: WidgetShape,look: WidgetLoo
         WidgetPanel.SOLID -> R.drawable.widget_panel_ink
         WidgetPanel.CLEAR -> 0
     }
-    setInt(R.id.widget_root,"setBackgroundResource",panel)
+    setInt(if(shape==WidgetShape.TODAY) R.id.today_panel else R.id.widget_root,"setBackgroundResource",panel)
     themedText(R.id.widget_time_static,R.color.sb_text,R.color.sb_light_text,R.color.sb_dark_text)
     if(darkPanel) setTextColor(R.id.widget_status,when {
         !issue -> Color.rgb(223,235,255)
@@ -69,7 +69,7 @@ internal fun RemoteViews.applyLook(c: Context,shape: WidgetShape,look: WidgetLoo
     if(full) {
         themedText(R.id.widget_mode,R.color.sb_accent,R.color.sb_light_accent,R.color.sb_dark_accent)
         if(shape==WidgetShape.SQUARE) themedText(R.id.widget_brand,R.color.sb_text,R.color.sb_light_text,R.color.sb_dark_text)
-        visible(R.id.widget_caption,!minimal || (shape==WidgetShape.WIDE && (issue || state.busy)))
+        visible(R.id.widget_caption,!minimal || (shape!=WidgetShape.SQUARE && (issue || state.busy)))
     }
     val bar=look.style==WidgetStyle.PROGRESS && state.active
     visible(R.id.widget_progress,bar)
@@ -104,6 +104,18 @@ internal fun RemoteViews.applyLook(c: Context,shape: WidgetShape,look: WidgetLoo
     }
     button(R.id.widget_primary,action,primaryLabel,variant(R.drawable.widget_primary_background,
         R.drawable.widget_primary_background_light,R.drawable.widget_primary_background_dark))
+    if(shape==WidgetShape.TODAY) {
+        themedText(R.id.today_title,R.color.sb_text,R.color.sb_light_text,R.color.sb_dark_text)
+        themedText(R.id.today_detail,R.color.sb_secondary,R.color.sb_light_secondary,R.color.sb_dark_secondary)
+        button(R.id.today_pause,WidgetAction.PAUSE,R.string.task_pause,variant(R.drawable.widget_secondary_background,
+            R.drawable.widget_secondary_background_light,R.drawable.widget_secondary_background_dark))
+        for(id in listOf(R.id.widget_secondary,R.id.today_pause)) {
+            val color=variant(R.color.sb_accent,R.color.sb_light_accent,R.color.sb_dark_accent)
+            if(Build.VERSION.SDK_INT>=31) setColor(id,"setTextColor",color) else setTextColor(id,c.getColor(color))
+        }
+        val ink=variant(R.color.sb_on_accent,R.color.sb_light_on_accent,R.color.sb_dark_on_accent)
+        if(Build.VERSION.SDK_INT>=31) setColor(R.id.widget_primary,"setTextColor",ink) else setTextColor(R.id.widget_primary,c.getColor(ink))
+    }
     if(full) button(R.id.widget_secondary,WidgetAction.END,R.string.widget_end,variant(R.drawable.widget_secondary_background,
         R.drawable.widget_secondary_background_light,R.drawable.widget_secondary_background_dark))
 }

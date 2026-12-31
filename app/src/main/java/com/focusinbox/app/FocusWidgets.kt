@@ -136,8 +136,9 @@ object FocusWidgets {
         val square=manager.getAppWidgetIds(ComponentName(context,FocusSquareWidget::class.java))
         val quick=manager.getAppWidgetIds(ComponentName(context,FocusQuickWidget::class.java))
         val compact=manager.getAppWidgetIds(ComponentName(context,FocusCompactWidget::class.java))
-        frames.keys.retainAll((wide+square+quick+compact).toSet())
-        if(wide.isEmpty() && square.isEmpty() && quick.isEmpty() && compact.isEmpty()) {
+        val today=manager.getAppWidgetIds(ComponentName(context,FocusTodayWidget::class.java))
+        frames.keys.retainAll((wide+square+quick+compact+today).toSet())
+        if(wide.isEmpty() && square.isEmpty() && quick.isEmpty() && compact.isEmpty() && today.isEmpty()) {
             needsSteadyFrame=false
             WidgetCountdown.unbind()
             PlannerWidget.refresh(context,manager)
@@ -164,15 +165,20 @@ object FocusWidgets {
             val previous=frames[id]
             return motion && previous!=null && previous.layout==frame.layout && previous!=frame
         }
-        fun publish(id: Int, wideLayout: Boolean?) {
+        val agenda=if(today.isEmpty()) null else Store(context).use { db ->
+            val book=db.book(dayOf(now))
+            todayText(LocaleHelper.wrap(context),book,db.agenda(now,book),now)
+        }
+        fun publish(id: Int, wideLayout: Boolean?,todayText: TodayText?=null) {
             val panel=forWidget(state,bindings[id]?.get(0),::configured)
-            val layout=if(wideLayout==null) compactLayout(context) else layout(context,wideLayout)
+            val tall=todayText!=null && todayIsTall(context,manager.getAppWidgetOptions(id))
+            val layout=if(todayText!=null) todayLayout(tall) else if(wideLayout==null) compactLayout(context) else layout(context,wideLayout)
             val look=WidgetLook.read(context,id)
             val frame=Frame(panel.copy(pending=0),layout,language,uiMode,look)
             // The compact controls are unchanged by new notifications. Leave the live digits alone.
             if(wideLayout!=null || forceCompact || needsSteadyFrame || frames[id]!=frame) {
                 val views=if(wideLayout==null) renderCompact(context,id,panel,now,layout,look)
-                    else render(context,id,wideLayout,panel,now,look=look)
+                    else render(context,id,wideLayout,panel,now,look=look,today=todayText,tall=tall)
                 if(transition(id,frame)) {
                     views.setDisplayedChild(R.id.widget_root,0)
                     animatingCountdown=true
@@ -182,6 +188,7 @@ object FocusWidgets {
             }
             countdowns.getOrPut(WidgetTick(layout,true,look.style==WidgetStyle.PROGRESS)) { mutableListOf() }.add(id)
         }
+        for(id in today) publish(id,true,agenda)
         for(id in wide) publish(id,true)
         for(id in square) publish(id,false)
         for(id in compact) publish(id,null)
@@ -208,19 +215,37 @@ object FocusWidgets {
         AppearanceMode.LIGHT -> when(wide) { true -> R.layout.widget_wide_light; false -> R.layout.widget_square_light; null -> R.layout.widget_quick_light }
         AppearanceMode.DARK -> when(wide) { true -> R.layout.widget_wide_dark; false -> R.layout.widget_square_dark; null -> R.layout.widget_quick_dark }
     }
-    fun render(context: Context,id: Int,wide: Boolean,state: WidgetState,now: Long=System.currentTimeMillis(),elapsed: Long=SystemClock.elapsedRealtime(),look: WidgetLook=WidgetLook.read(context,id)): RemoteViews {
+    // Keep the full frame and partial timer updates on one layout ID. A 4×2 cell
+    // can be nearly square on a tall launcher. Android republishes on rotation/resize.
+    private fun todayLayout(tall:Boolean)=if(tall) R.layout.widget_today_tall else R.layout.widget_today
+    internal fun todayIsTall(context:Context,options:Bundle):Boolean {
+        val landscape=context.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        return options.getInt(if(landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+                              else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)>=216
+    }
+    fun render(context: Context,id: Int,wide: Boolean,state: WidgetState,now: Long=System.currentTimeMillis(),elapsed: Long=SystemClock.elapsedRealtime(),look: WidgetLook=WidgetLook.read(context,id),today: TodayText?=null,tall:Boolean=false): RemoteViews {
         val c=LocaleHelper.wrap(context)
-        val views=RemoteViews(context.packageName,layout(context,wide))
+        val views=RemoteViews(context.packageName,if(today!=null) todayLayout(tall) else layout(context,wide))
         // Launchers may reapply these layouts over a running Chronometer from an older version.
-        views.setChronometer(R.id.widget_timer,elapsed,null,false)
-        views.setViewVisibility(R.id.widget_timer,View.GONE)
+        if(today==null) {
+            views.setChronometer(R.id.widget_timer,elapsed,null,false)
+            views.setViewVisibility(R.id.widget_timer,View.GONE)
+        } else {
+            views.setTextViewText(R.id.today_title,today.title)
+            views.setTextViewText(R.id.today_detail,today.detail)
+            views.setOnClickPendingIntent(R.id.today_open,open(context,TODAY_PAGE))
+            val running=state.timerState=="RUNNING"
+            views.setViewVisibility(R.id.today_pause,if(running) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.today_pause,c.getString(R.string.task_pause))
+            views.setOnClickPendingIntent(R.id.today_pause,if(running) command(context,id,WidgetAction.PAUSE,state.token) else null)
+        }
         views.setViewVisibility(R.id.widget_time_static,View.VISIBLE)
         bindCountdown(context,views,state,now)
         views.setTextViewText(R.id.widget_mode,state.preset?.title(c) ?: c.getString(if(state.loop) R.string.widget_loop else R.string.widget_single))
         if(!wide) views.setTextViewText(R.id.widget_brand,c.getString(R.string.app_name))
         val issue=state.problem(false)
         // On narrow launchers, prioritize the entire actionable status over the mode label.
-        if(wide) views.setViewVisibility(R.id.widget_mode,if(issue!=null || state.busy) View.GONE else View.VISIBLE)
+        if(wide) views.setViewVisibility(R.id.widget_mode,if(issue!=null || state.busy || (today!=null && !tall && state.active)) View.GONE else View.VISIBLE)
         val status=issue ?: when {
             state.busy -> R.string.widget_analyzing
             state.timerState=="PAUSED" -> R.string.widget_paused
@@ -244,7 +269,7 @@ object FocusWidgets {
         views.setViewVisibility(R.id.widget_secondary,if(state.active) View.VISIBLE else View.GONE)
         views.setTextViewText(R.id.widget_secondary,c.getString(R.string.widget_end_compact))
         views.setOnClickPendingIntent(R.id.widget_secondary,command(context,id,WidgetAction.END,state.token))
-        views.applyLook(c,if(wide) WidgetShape.WIDE else WidgetShape.SQUARE,look,state,now,issue!=null,state.primary,primary)
+        views.applyLook(c,if(today!=null) WidgetShape.TODAY else if(wide) WidgetShape.WIDE else WidgetShape.SQUARE,look,state,now,issue!=null,state.primary,primary)
         return views
     }
     private fun WidgetState.setupLabel(compact: Boolean)=when {
@@ -416,6 +441,7 @@ open class FocusWidgetProvider : AppWidgetProvider() {
     }
     override fun onAppWidgetOptionsChanged(context: Context,manager: AppWidgetManager,id: Int,options: Bundle) { FocusWidgets.refresh(context) }
 }
+class FocusTodayWidget : FocusWidgetProvider()
 class FocusWideWidget : FocusWidgetProvider()
 class FocusSquareWidget : FocusWidgetProvider()
 class FocusQuickWidget : FocusWidgetProvider()

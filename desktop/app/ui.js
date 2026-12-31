@@ -26,7 +26,8 @@ const vars=c=>'--bar:var(--'+c+'bar);--fg:var(--'+c+');--tint:var(--'+c+'bg)';
 function elem(tag,cl,text){const node=document.createElement(tag);if(cl)node.className=cl;if(text!==undefined)node.textContent=text;return node}
 function button(cl,text,label){const node=elem('button',cl,text);node.type='button';if(label)node.setAttribute('aria-label',label);return node}
 function marker(parent,offset,cls,txt){const el=elem('span',cls,txt);el.style.top=offset+'%';parent.append(el);return el}
-const bridge=window.desktop, config=q('.config'),fields=form.elements
+const {invoke,Channel}=window.__TAURI__.core
+const config=q('.config'),fields=form.elements
 const dt=d=>new Date(d*dayMs), idx=d=>Math.round(d/dayMs), wd=d=>(dt(d).getUTCDay()+6)%7
 const md=d=>(dt(d).getUTCMonth()+1)+'月'+dt(d).getUTCDate()+'日'
 const today=()=>Book.index(Date.now()), nowMin=()=>Book.minute(Date.now())
@@ -40,15 +41,55 @@ function toast(text){
  q('#message').hidden=false
  messageTimer=setTimeout(()=>q('#message').hidden=true,3500)
 }
-function persist(){
- if(!bridge.save(prefs)) {
-   q('#message').hidden=false
-   q('#message').textContent='本地保存失败，请检查磁盘空间'
-   clearTimeout(messageTimer)
-   return false
- }
- return true
+// Only send edited fields. The native service owns pairing, timers and sync.
+let saved, writes=Promise.resolve(), revision=0, refreshPending=false
+function accept(snapshot){
+ prefs=snapshot.data
+ saved=structuredClone(prefs)
+ origin=snapshot.origin
+ cloud=snapshot.cloud
+ linkStatus=snapshot.link
 }
+async function refresh(){
+ const request=++revision
+ await writes
+ const loaded=await invoke('load')
+ if(request!==revision)return
+ if(draft||drag||moving!==null){
+   refreshPending=true
+   return
+ }
+ refreshPending=false
+ const redraw=JSON.stringify([prefs.days,prefs.logs,prefs.timer,prefs.queue])!==
+   JSON.stringify([loaded.data.days,loaded.data.logs,loaded.data.timer,loaded.data.queue])
+ accept(loaded)
+ if(redraw)draw()
+ else tick()
+ status()
+ if(config.open)showConflicts()
+}
+function change(command,args){
+ ++revision
+ writes=writes.then(()=>invoke(command,args)).catch(e=>toast(String(e)))
+ writes.then(refresh)
+ return writes
+}
+function persist(){
+ const patch={}
+ for(const key of ['theme','goals','period','link','queue','desktop_widget']){
+   if(JSON.stringify(saved[key])!==JSON.stringify(prefs[key]))patch[key]=prefs[key]
+ }
+ for(const key of ['days','logs']){
+   for(const [date,value] of Object.entries(prefs[key])){
+     const before=key==='days'?saved.days[date]?.slots:saved.logs[date]
+     const slots=key==='days'?value.slots:value
+     if(JSON.stringify(before)!==JSON.stringify(slots))(patch[key]??={})[date]={before,slots}
+   }
+ }
+ saved=structuredClone(prefs)
+ return change('edit',{patch:structuredClone(patch)})
+}
+function catchUp(){if(refreshPending)queueMicrotask(refresh)}
 function list(d,type){
  const key=Book.date(d)
  return type?prefs.logs[key]||[]:prefs.days[key]?.slots||[]
@@ -141,7 +182,6 @@ function fillGrid(){
    if(d===today())marker(lane,percent(nowMin()),'hair'+(week||!i?' bead':''));
  });
 }
-let trayKey=''
 function tick() {
  const t=prefs.timer, now=Date.now(), running=t?.since!=null
  const ms=t?Book.activeTime(t,now):0, interval=(t?.minutes||prefs.period)*60000
@@ -156,16 +196,29 @@ function tick() {
  const detail=t?'已记录 '+Math.floor(ms/60000)+' 分钟':current?'当前计划':'开始后记录实际用时'
  q('.elapsed').textContent=detail+(origin&&prefs.link&&linkStatus?' · '+linkStatus:'')
  const state=t?(running?'running':'paused'):'idle'
- const key=state+title+(running?time:'')
- if(trayKey!==key){
-   trayKey=key
-   bridge.status({title,count:t?time:'',state})
+ if(q('[data-do=pause]').dataset.state!==state){
+   q('[data-do=pause]').dataset.state=state
    const play=q('[data-do=pause]')
    play.innerHTML=svg(running?'pause':'play')
    play.title=running?'暂停':t?'继续':'开始'
    play.setAttribute('aria-label',play.title)
    q('[data-do=stop]').hidden=!t
  }
+}
+// Keep a single navigation state across WebView shortcuts and the native toolbar.
+let lastChrome
+function syncChrome(){
+ if(!prefs)return
+ const mac=root.dataset.platform==='macos'
+ const settings={label:mac?q('.dayname').textContent:'',week:mac&&week,mini:mac&&zoom,
+   locked:mac&&(config.open||scan.open||!form.hidden),theme:prefs.theme}
+ const token=JSON.stringify(settings)
+ if(lastChrome===token)return
+ lastChrome=token
+ invoke('chrome',settings).catch(()=>{
+   lastChrome=undefined
+   root.classList.remove('toolbar')
+ })
 }
 function draw(scroll=false){
  reload()
@@ -176,13 +229,13 @@ function draw(scroll=false){
  q('[data-do=week]').setAttribute('aria-pressed',week)
  q('[data-do=compact]').innerHTML=svg(zoom?'rail':'mini')
  const old=chart.scrollTop
- sidebar();fillGrid();tick();status()
+ sidebar();fillGrid();tick();status();syncChrome()
  if(!zoom){
    const target=day===today()?Math.max(0,nowMin()-155):(entries[0]?.a??540)-60
    chart.scrollTop=scroll?Math.max(0,target*prefs.spacing/60):old
  }
 }
-function close(){scan.close();draft=null;form.hidden=true;if(config.open) config.close()}
+function close(){scan.close();draft=null;form.hidden=true;if(config.open) config.close();catchUp()}
 function select(d){day=d;month=d;frame.classList.remove('showrail');close();draw(true)}
 function overlaps(o){
  return list(o.d,o.type).some(s=>s.id!==o.id&&s.from<o.b&&s.until>o.a) ||
@@ -227,7 +280,7 @@ function updateList(d,type,items){
  const key=Book.date(d)
  items.sort((s,t)=>s.from-t.from)
  if(type) prefs.logs[key]=items
- else Book.edit(prefs,key,items)
+ else prefs.days[key]={...prefs.days[key],slots:items,dirty:true}
 }
 function commit(o,remove=false){
  const id=o.id||Book.id()
@@ -252,7 +305,7 @@ function commit(o,remove=false){
    if(o.todo)prefs.queue=prefs.queue.filter(t=>t.id!==o.todo)
  }
  close();persist();draw()
- if(o.type===0) syncSoon()
+
  return true
 }
 function saveDraft(){
@@ -272,28 +325,21 @@ function task(i,d,pos){
  return {d,a,b:a+t.duration,project:t.project,name:projectMap.get(t.project)[1],title:t.title,type:0,todo:t.id}
 }
 function timerChange(key,o){
- const t=prefs.timer, now=Date.now()
- if(key==='stop'&&!t) return
- if(!t) {
-   const slot=o||list(today(),0).find(s=>s.from<=nowMin()&&nowMin()<s.until)||{name:'专注工作',project:'thesis',title:'自由专注'}
-   Book.start(prefs,{...slot,title:slot.title||slot.name},now)
- }else if(key==='stop'||t.since!==null) Book.suspend(prefs,now,key==='stop')
- else t.since=now
- if(origin && prefs.link) link(prefs.timer||t,!prefs.timer)
- close();persist();draw()
+ close()
+ return change('timer',{action:key,item:o?{title:o.title,project:o.project,name:o.name}:null})
 }
 form.addEventListener('submit',e=>{e.preventDefault();saveDraft()})
-async function quitting(){
- if(prefs.timer)timerChange('stop')
- const deadline=Date.now()+2300
- while((exchanging||prefs.outbox?.length)&&Date.now()<deadline){
-   await new Promise(r=>setTimeout(r,80))
-   if(!exchanging&&prefs.outbox?.length)focusSync()
- }
- bridge.quitReady()
+async function release(){
+ if(scan.open)scan.close()
+ await writes
+ // Restore the current viewport and any unfinished form when recreating the webview.
+ const formDraft=draft?{draft,before:draft.type===0?list(draft.d,0):null,values:Object.fromEntries(new FormData(form))}:null
+ await invoke('release_window',{view:{day,week,month,zoom,scroll:chart.scrollTop,
+   noSide:frame.classList.contains('noside'),formDraft,settings:config.open,at:today()}})
 }
 function action(key){
- if(key==='quit')return quitting()
+ if(key==='release')return release()
+ if(key==='changed')return refresh()
  if(zoom&&['settings','add','today','open-link'].includes(key))return compact().then(()=>action(key))
  switch(key){
    case 'close':close();break
@@ -323,12 +369,12 @@ function action(key){
    case 'copy-link':copyLink();break
    case 'show-code':showCode();break
    case 'hide-code':if(scan.open)scan.close();break
-   case 'sync':case 'wake':syncNow();focusSync();break
+   case 'sync':case 'wake':invoke('sync_now');refresh();break
  }
 }
 async function compact(){
  close()
- const next=await bridge.compact(!zoom)
+ const next=await invoke('compact',{on:!zoom})
  if(next===zoom)return toast('请先退出全屏模式')
  zoom=next;draw(!zoom)
 }
@@ -341,7 +387,22 @@ root.addEventListener('click',ev=>{
  else if(b.dataset.todo!==undefined)edit({...prefs.queue[+b.dataset.todo],type:2})
 })
 window.addEventListener('keydown',ev=>{
+ if(ev.ctrlKey&&!ev.metaKey){
+   if(ev.key==='q'){ev.preventDefault();writes.then(()=>invoke('quit_main'));return}
+   if(config.open||!form.hidden||scan.open)return
+   const cmd={n:'add',t:'today',',':'settings',w:'release','1':'day','2':'week'}[ev.key]
+   if(cmd){ev.preventDefault();if(cmd==='release')invoke('close_main');else action(cmd);return}
+ }
  if(scan.open)return
+ if(root.dataset.platform==='windows'&&ev.key==='F6'&&!config.open&&form.hidden&&!zoom){
+   ev.preventDefault()
+   const stops=['aside .dates [aria-pressed=true]','.top [data-do=today]','.chart','.foot [data-do=pause]']
+     .map(q).filter(n=>n&&n.getClientRects().length)
+   const current=stops.findIndex(n=>n.closest('aside,.top,.chart,.foot').contains(document.activeElement))
+   const index=current<0?(ev.shiftKey?stops.length-1:0):(current+(ev.shiftKey?-1:1)+stops.length)%stops.length
+   stops[index]?.focus()
+   return
+ }
  if(ev.key==='Escape'){if(zoom)compact();else close();return}
  if(!form.hidden||config.open||zoom||ev.metaKey||ev.ctrlKey||ev.altKey)return
  const key={ArrowLeft:'prev',ArrowRight:'next',t:'today',w:'week',d:'day',n:'add'}[ev.key]
@@ -381,11 +442,11 @@ window.addEventListener('pointermove',ev=>{
 });
 window.addEventListener('pointerup',ev=>{
  if(!drag||drag.pointer!==ev.pointerId)return;
- const {lane,a,orig,next}=drag;drag=null;q('.ghost')?.remove();
+ const {lane,a,orig,next}=drag;drag=null;q('.ghost')?.remove();catchUp();
  if(next){ignoreClick=true;setTimeout(()=>ignoreClick=false,50);if(orig)commit(next);else edit(next)}
  else if(!orig)edit({d:+lane.dataset.day,a,b:Math.min(a+60,end),type:+lane.dataset.type,c:'blue'});
 });
-window.addEventListener('pointercancel',()=>{drag=null;q('.ghost')?.remove()});
+window.addEventListener('pointercancel',()=>{drag=null;q('.ghost')?.remove();catchUp()});
 let moving=null;
 q('.queue').addEventListener('dragstart',ev=>{const n=ev.target.closest('[data-todo]');if(n){moving=+n.dataset.todo;ev.dataTransfer.setData('text/plain',prefs.queue[moving].title);ev.dataTransfer.effectAllowed='copy'}});
 chart.addEventListener('dragover',ev=>{
@@ -396,8 +457,8 @@ chart.addEventListener('drop',ev=>{
  const l=ev.target.closest('.lane');if(moving===null||!l||+l.dataset.type)return;
  ev.preventDefault();const item=task(moving,+l.dataset.day,point(ev.clientY,l));moving=null;q('.ghost')?.remove();commit(item);
 });
-root.addEventListener('dragend',()=>{moving=null;q('.ghost')?.remove()});
-let syncing=false, nextSync, tag, exchanging=false, pairing=false
+root.addEventListener('dragend',()=>{moving=null;q('.ghost')?.remove();catchUp()});
+let pairing=false
 function conflicts(){
  return Object.entries(prefs.days).filter(([,v])=>v.conflict)
 }
@@ -425,8 +486,7 @@ function showConflicts(){
      panel.append(elem('p','',describe(server?remote.slots:local.slots)),choice)
      choice.onclick=()=>{
        if(prefs.days[key].conflict?.rev!==remote.rev) return showConflicts()
-       Book.resolve(prefs,key,server)
-       persist();draw();showConflicts();syncSoon()
+       change('resolve',{key,rev:remote.rev,remote:server})
      }
    }
  }
@@ -437,7 +497,7 @@ let generation=0, countdown, copyTimer
 async function copyLink(){
  const turn=generation
  clearTimeout(copyTimer)
- const ok=await bridge.copyLink().catch(()=>false)
+ const ok=await invoke('copy_link').catch(()=>false)
  if(turn!==generation)return
  copyButton.textContent=ok?'已复制':'复制失败，请重试'
  copyTimer=setTimeout(()=>copyButton.textContent='复制配对链接',2500)
@@ -454,7 +514,7 @@ function clearCode(message){
  scanNote.textContent=message
  scanTime.textContent=''
  q('#scan button.softbtn').disabled=false
- bridge.hideCode()
+ invoke('hide_code')
 }
 scan.onclose=()=>clearCode('')
 async function showCode(){
@@ -463,7 +523,7 @@ async function showCode(){
  clearCode('正在生成…')
  const turn=generation
  q('#scan button.softbtn').disabled=true
- const result=await bridge.showCode()
+ const result=await invoke('show_code').catch(error=>({error}))
  if(turn!==generation||!scan.open)return
  if(!result||result.error)return clearCode(result?.error||'请重试')
  const {pixels,expires}=result
@@ -486,7 +546,7 @@ async function showCode(){
    next=now+2000
    checking=true
    try{
-     const state=await bridge.codeStatus()
+     const state=await invoke('code_status')
      if(turn!==generation)return
      if(state==='used')clearCode('新设备已领取配对信息')
      else if(state!=='waiting')clearCode('邀请已失效，请重新生成')
@@ -501,9 +561,14 @@ function openSettings(){
  for(const k of ['goals','link'])q('#'+k).checked=prefs[k]
  q('#period').value=prefs.period
  q('#theme').value=prefs.theme
+ q('#desktop_widget').value=prefs.desktop_widget||'off'
  config.showModal();status();showConflicts()
 }
-function theme(){document.documentElement.style.colorScheme=prefs.theme==='auto'?'light dark':prefs.theme}
+function theme(){
+ document.documentElement.style.colorScheme=prefs.theme==='auto'?'light dark':prefs.theme
+ syncChrome()
+}
+q('#desktop_widget').onchange=e=>{prefs.desktop_widget=e.target.value;persist()}
 q('#theme').onchange=e=>{prefs.theme=e.target.value;theme();persist()}
 q('#goals').onchange=e=>{prefs.goals=e.target.checked;sidebar();persist()}
 q('#period').onchange=e=>{
@@ -513,138 +578,68 @@ q('#period').onchange=e=>{
 }
 q('#link').onchange=e=>{
  prefs.link=e.target.checked
- if(origin&&prefs.timer) link(prefs.timer,!prefs.link)
- else linkStatus=''
+ if(!prefs.link)linkStatus=''
  persist();tick();status()
 }
 async function pair(source){
- const connect=source!=='unpair'
- if(pairing||syncing||exchanging)return q('#feedback').textContent='正在同步，稍后再试'
- if(!connect&&prefs.timer&&prefs.link)return q('#feedback').textContent='先结束专注，或关闭联动后再断开'
+ if(pairing)return
  pairing=true
- try {
-   if(connect){
-     const next=await bridge.pair(source)
-     if(!next)return
-     if(next.error){cloud=next.error;return}
-     origin=next.url
-   }else{
-     await bridge.unpair();origin=null
-   }
-   tag=null;cloud='';linkStatus=''
-   for(const [k,v] of Object.entries(prefs.days)){
-     if(!v.slots.length)delete prefs.days[k]
-     else prefs.days[k]={slots:v.slots,dirty:true}
-   }
-   prefs.outbox=[]
-   prefs.server=origin
-   if(origin&&prefs.link&&prefs.timer)link(prefs.timer)
-   persist();showConflicts();syncSoon()
- }catch{cloud='导入失败，请核对配对文件、钥匙串和服务地址'}
- finally{pairing=false;status()}
-}
-function syncSoon(){
- clearTimeout(nextSync)
- if(origin)nextSync=setTimeout(syncNow,500)
-}
-async function syncNow(){
- if(!origin||pairing||syncing)return
- if(drag||draft||moving!==null){syncSoon();return}
- syncing=true
- cloud='同步中…';status()
- let changed=false
  try{
-   const result=await bridge.exchange('plans',null,tag)
-   if(result.status===200){
-     if(drag||draft||moving!==null){syncSoon();return}
-     for(const [key,server] of Object.entries(result.data.days))
-       changed=Book.merge(prefs,key,server)||changed
-     tag=result.tag
-   }
-   for(const [key,local] of Object.entries(prefs.days)){
-     if(!local.dirty||local.conflict)continue
-     const sent=local.slots
-     const r=await bridge.exchange('plans',{date:key,base:local.rev||'',slots:sent})
-     if(r.status===409) Book.merge(prefs,key,r.data)
-     else Book.saved(prefs,key,sent,r.data)
-     changed=true
-   }
-   if(Object.values(prefs.days).some(v=>v.dirty&&!v.conflict)){cloud='待同步';syncSoon()}
-   else cloud='计划已同步'
- }catch{cloud='同步失败 · 稍后重试'}
- finally{
-   syncing=false
-   if(changed){persist();if(!drag&&moving===null)draw();if(config.open)showConflicts()}
-   status()
- }
-}
-function link(timer,stop=false){
- const commands=prefs.outbox??=[]
- const cmd=Book.command(timer,stop)
- if(commands.at(-1)?.session===cmd.session)commands.pop()
- commands.push(cmd)
- linkStatus='等待手机响应'
- persist()
- focusSync()
-}
-let lastSent=0
-async function focusSync(){
- if(!origin||exchanging||pairing)return
- const commands=prefs.outbox??=[]
- if(!commands.length&&!(prefs.link&&prefs.timer))return
- exchanging=true
- try {
-   let current=(await bridge.exchange('focus')).data
-   while(true){
-     const pending=commands[0]
-     if(!pending&&!(prefs.link&&prefs.timer))break
-     const cmd=pending||Book.command(prefs.timer)
-     if(current.state!=='stopped'&&current.session!==cmd.session){
-       if(cmd.state!=='stopped'){linkStatus='另一台电脑正在联动';break}
-     } else if(cmd.state!=='stopped'||current.state!=='stopped'){
-       if(!pending&&current.session===cmd.session&&current.state===cmd.state&&Date.now()-lastSent<45000){
-         linkStatus=ackText(current)
-         break
-       }
-       const result=await bridge.exchange('focus',{base:current.rev,...cmd})
-       if(result.status===409){linkStatus='联动状态已变更';break}
-       current=result.data
-       lastSent=Date.now()
-     }
-     linkStatus=cmd.state==='stopped'?'':ackText(current)
-     if(!pending)break
-     if(commands[0]===pending)commands.shift()
-     persist()
-     if(!commands.length)break
-   }
- }catch(e){linkStatus=e.message.includes('更新同步服务')?'请更新同步服务':'手机联动暂时离线'}
- finally{exchanging=false;tick();status()}
-}
-function ackText(remote){
- return remote.ack==='applied'?'手机已响应':remote.ack==='busy'?'手机有独立专注':'等待手机响应'
+   await writes
+   if(source==='unpair')await invoke('unpair')
+   else await invoke('pair',{source})
+   await refresh()
+ }catch(e){cloud=String(e);status()}
+ finally{pairing=false}
 }
 async function boot(){
- const loaded=await bridge.load()
- prefs=loaded.data||Book.fresh()
- origin=loaded.origin
- if(!loaded.data&&!persist())throw Error('无法建立日程文件')
- if(loaded.pairError)cloud='配对失效，请重新导入'
- if(origin&&prefs.server&&prefs.server!==origin) throw Error('配对信息不一致')
+ const channel=new Channel()
+ const pending=[]
+ channel.onmessage=key=>pending.push(key)
+ const loaded=await invoke('connect',{channel})
+ accept(loaded)
+ root.dataset.platform=loaded.platform
+ if(loaded.platform==='macos'){
+   root.classList.add('toolbar')
+   q('#desktop-card').hidden=false
+   const observe=new MutationObserver(syncChrome)
+   for(const el of [config,scan,form])observe.observe(el,{attributes:true,attributeFilter:['open','hidden']})
+ }
+ const v=loaded.view
+ if(v){
+   if(v.day!==v.at||v.at===today()){day=v.day??day;month=v.month??month}
+   week=!!v.week
+   frame.classList.toggle('noside',!!v.noSide)
+ }
  theme();draw(true)
- bridge.onAction(action)
- bridge.linkReady()
+ if(v?.scroll!==undefined&&day===v.day)chart.scrollTop=v.scroll
+ if(v?.zoom)await compact()
+ if(v?.settings)openSettings()
+ if(v?.formDraft){
+   const {draft:restored,before}=v.formDraft
+   if(before&&JSON.stringify(before)!==JSON.stringify(list(restored.d,0))){
+     toast('计划已在其他设备更新，请核对后保存')
+   }
+   edit(restored)
+   for(const [key,val] of Object.entries(v.formDraft.values))fields[key].value=val
+ }
+ channel.onmessage=action
+ for(const key of pending)action(key)
+ if(v?.action)action(v.action)
+ if(loaded.pendingLink&&!pending.includes('open-link'))action('open-link')
  lastMinute=Math.floor(Date.now()/60000)
- setInterval(()=>{
+ function update(){
+   if(document.hidden)return
    const minuteNow=Math.floor(Date.now()/60000)
    if(lastMinute!==minuteNow&&!drag&&moving===null){
-     if(day===Book.index(lastMinute*60000)&&day!==today()) day=month=today()
-     lastMinute=minuteNow;draw()
-   }else tick()
- },1000)
- setInterval(syncNow,60000)
- setInterval(focusSync,5000)
- window.addEventListener('focus',syncNow)
- syncNow();focusSync()
+     if(day===Book.index(lastMinute*60000)&&day!==today())day=month=today()
+     lastMinute=minuteNow
+     if(zoom)tick()
+     else draw()
+   }else if(prefs.timer?.since!=null)tick()
+ }
+ setInterval(update,1000)
+ document.addEventListener('visibilitychange',update)
 }
 boot().catch(()=>{
  q('#message').hidden=false

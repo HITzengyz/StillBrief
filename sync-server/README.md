@@ -144,6 +144,6 @@ IP 模式的证书到期前，先停服务，把数据目录中的 `local.pem`�
 
 ## 从源码测试
 
-在本目录执行 `python3 -B -m unittest -v`。从仓库根目录还可以运行 `node --test desktop/tests/sync.test.cjs`，用桌面客户端实际连接临时 HTTPS 服务，测试鉴权、同步和重启后读取。需要 Node.js 22、Python 和 OpenSSL。
+在本目录执行 `python3 -B -m unittest -v`。从仓库根目录还可以运行 `cargo test --release --locked --manifest-path desktop/src-tauri/Cargo.toml local_server_round_trip`，用桌面客户端实际连接临时 HTTPS 服务，测试鉴权、同步和重启后读取。需要 Rust、桌面端构建环境、Python 和 OpenSSL。
 
 接口使用 `Authorization: Bearer <token>`。`GET /api/plans` 支持 ETag，`POST /api/plans` 按日期和版本更新，冲突返回 409。`GET /api/pair` 读取配对资料，受令牌保护的 `POST /api/pair` 签发、查询和撤销邀请（新版签发请求为 `{"action":"issue","ttl":600}`），新设备通过 `POST /api/pair/claim` 提交一次性随机码，`/api/focus` 用于计时联动。

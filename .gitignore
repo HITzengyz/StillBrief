@@ -35,3 +35,6 @@ __pycache__/
 /desktop/dist/
 /desktop/node_modules/
 /desktop/app/node_modules/
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/
+pair.tauri

@@ -6,7 +6,7 @@ When we're deep in code, reading a paper, or trying to finish a draft, we rarely
 
 **StillBrief** acts as a quiet buffer between your phone and your attention. **Your phone keeps catching notifications during focus sessions, AI reviews them in batches at an interval you set, and you get pinged when there's something worth checking.** If it's all noise, your phone stays silent.
 
-[Android 2.19.0](https://github.com/HITzengyz/StillBrief/releases/tag/v2.19.0) · [Windows and macOS](https://github.com/HITzengyz/StillBrief/releases/tag/desktop-v1.2.0) · [Android quick start](#quick-start) · [Self-hosting](#self-hosting) · [中文](README.md)
+[Android 2.20.0](https://github.com/HITzengyz/StillBrief/releases/tag/v2.20.0) · [Windows and macOS 1.4.0](https://github.com/HITzengyz/StillBrief/releases/tag/desktop-v1.4.0) · [Android quick start](#quick-start) · [Self-hosting](#self-hosting) · [中文](README.md)
 
 [Standalone Android app](https://github.com/HITzengyz/StillBrief/releases/tag/v2.13.1) for focus and notifications only.
 
@@ -15,6 +15,10 @@ When we're deep in code, reading a paper, or trying to finish a draft, we rarely
 Drag across the left column to plan a block of work. Start the timer when you actually sit down. The right column shows how it went. In [Week view](docs/images/desktop-week.png) you can drag a block to another day. The [desktop app](desktop/) and web editor currently use Chinese labels and Beijing time.
 
 ![Planned and actual time in the desktop app, using sample entries](docs/images/desktop-day.png)
+
+On Mac, open **设置 → 桌面小组件** in desktop version 1.4. Pick **小号** for the timer or **中号** to see your next appointment too. Close the calendar window and use the controls right on your desktop. On Windows, the taskbar icon shows how far you are into the round.
+
+<p><img src="docs/images/desktop-card.png" width="572" alt="Mac desktop cards with a timer and an upcoming meeting"></p>
 
 ## Self-hosting
 
@@ -29,7 +33,7 @@ Transfer `data/StillBrief-pair.json` privately to your computer. This file grant
 
 On the first computer, select **设置 → 导入配对文件**. Then choose **设置 → 添加设备 → 复制配对链接**. Send the link to your other device, open it, check the server address and choose **Start sync**. If your chat app treats the link as text, copy it and choose **Settings → Calendar and sync → Paste pairing link** on Android or **设置 → 粘贴配对链接** on desktop. You can also scan the QR code.
 
-Pairing links require Desktop 1.2.0 or Android 2.19.0 and the updated server. The QR code and link share one invitation. It lasts **10 minutes from creation** and works once. After copying you can close the window. Generate a fresh invitation for each additional device. Expiration does not affect existing connections.
+Pairing links require desktop 1.2.0+ or Android 2.19.0+, with sync server 2.19.0+. The QR code and link share one invitation. It lasts **10 minutes from creation** and works once. After copying you can close the window. Generate a fresh invitation for each additional device. Expiration does not affect existing connections.
 
 Schedule a meeting on the computer, move it on your phone, then check the updated time on the computer. If both devices changed the same day, choose which day's plan to keep.
 
@@ -135,7 +139,7 @@ Plug in your own OpenAI, Anthropic, or DeepSeek API key. Requests go straight to
 
 ## Quick start
 
-Install [StillBrief-Shixu-2.19.0.apk](https://github.com/HITzengyz/StillBrief/releases/tag/v2.19.0) on Android 8.0 or later. The Focus screen walks you through three steps on first launch. Tap × to skip and pick up later in **Settings**.
+Install [StillBrief-Shixu-2.20.0.apk](https://github.com/HITzengyz/StillBrief/releases/tag/v2.20.0) on Android 8.0 or later. The Focus screen walks you through three steps on first launch. Tap × to skip and pick up later in **Settings**.
 
 To switch to English, look for **语言 / Language** under **通用** near the bottom of Settings. The screenshots here show the Chinese interface.
 
@@ -250,7 +254,14 @@ Under **Presets → Home screen widgets**, you can assign a different preset to 
 
 <p><img src="docs/images/runtime/focus-presets-en.png" width="270" alt="Reading and Writing assigned to separate widgets"></p>
 
-Long-press an empty area of your home screen, find **StillBrief** in the widget picker, and add **2×1 Compact focus**, **2×1 Quick focus**, the **4×1 bar**, or the **2×2 tile**.
+On Android 2.20 or later, go to **Settings → Home screen widgets**, choose a preview size and tap **Add to home screen**. If your launcher doesn’t show a prompt, long-press an empty spot on the home screen and find **StillBrief** in the widget picker.
+
+The **4×2 Today & focus** widget shows your current task and what’s next. Tap the schedule to open Today. Use the buttons to start, pause, resume or end focus, or analyze pending notifications.
+
+<p>
+  <img src="docs/images/widget-today-light.png" width="320" alt="Today and focus with a meeting scheduled for 15:00">
+  <img src="docs/images/widget-today-indigo.png" width="320" alt="Dark blue widget with 18 minutes and 42 seconds left">
+</p>
 
 Under **Settings → Home screen widgets**, choose **Minimal**, **Progress** or **Info** to see the round number and last outcome. Preview a translucent, solid blue or clear background, or follow the app theme. Each widget can have its own look.
 
@@ -263,7 +274,7 @@ Under **Settings → Home screen widgets**, choose **Minimal**, **Progress** or 
 
 **2×1 Quick focus** starts with **25, 35, and 45** minute buttons that use your default mode. Assign a preset and its name replaces the number. You can pause and resume right from the widget.
 
-The 4×1 bar, 2×2 tile and 2×1 Compact focus show the same remaining time. The digits hold when paused and start counting down again with each new round. The 2×1 Quick focus widget shows the scheduled check time, such as **Check 11:35**.
+The 4×2 Today & focus widget, 4×1 bar, 2×2 tile and 2×1 Compact focus show the same remaining time. The digits hold when paused and start counting down again with each new round. The 2×1 Quick focus widget shows the scheduled check time, such as **Check 11:35**.
 
 Buttons work directly, without a confirmation dialog or opening the app:
 

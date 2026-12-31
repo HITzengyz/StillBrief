@@ -129,7 +129,8 @@ private fun MainActivity.widgetChoices(plans: List<FocusPreset>) {
     val manager=AppWidgetManager.getInstance(this)
     val bound=Store(this).use { it.widgetBindings() }
     val types=listOf(FocusCompactWidget::class.java to "2 × 1",FocusWideWidget::class.java to "4 × 1",
-        FocusSquareWidget::class.java to "2 × 2",FocusQuickWidget::class.java to "")
+        FocusSquareWidget::class.java to "2 × 2",FocusQuickWidget::class.java to "",
+        FocusTodayWidget::class.java to "4 × 2")
     groupCaption(tr(R.string.preset_widgets))
     var list: LinearLayout?=null
     for((provider,size) in types) {

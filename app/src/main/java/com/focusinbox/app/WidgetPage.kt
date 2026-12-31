@@ -16,6 +16,7 @@ private fun MainActivity.shapeName(shape: WidgetShape)=when(shape) {
     WidgetShape.WIDE -> "4 × 1"
     WidgetShape.SQUARE -> "2 × 2"
     WidgetShape.QUICK -> tr(R.string.widget_look_quick)
+    WidgetShape.TODAY -> tr(R.string.widget_today_shape)
 }
 
 internal fun MainActivity.widgetPage() {
@@ -23,9 +24,10 @@ internal fun MainActivity.widgetPage() {
     val options=mutableListOf(0 to WidgetShape.COMPACT)
     val names=mutableListOf(tr(R.string.widget_look_default))
     val manager=AppWidgetManager.getInstance(this)
-    for((shape,type) in listOf(WidgetShape.COMPACT to FocusCompactWidget::class.java,
+    val providers=mapOf(WidgetShape.COMPACT to FocusCompactWidget::class.java,
         WidgetShape.WIDE to FocusWideWidget::class.java,WidgetShape.SQUARE to FocusSquareWidget::class.java,
-        WidgetShape.QUICK to FocusQuickWidget::class.java)) {
+        WidgetShape.QUICK to FocusQuickWidget::class.java,WidgetShape.TODAY to FocusTodayWidget::class.java)
+    for((shape,type) in providers) {
         val ids=manager.getAppWidgetIds(ComponentName(this,type)).sorted()
         ids.forEachIndexed { index,id ->
             options.add(id to shape)
@@ -43,6 +45,13 @@ internal fun MainActivity.widgetPage() {
             intArrayOf(0xff193156.toInt(),0xff496BA7.toInt(),0xff88AEDB.toInt())).apply { cornerRadius=dp(24).toFloat() }
     }
     content.addView(preview,LinearLayout.LayoutParams(-1,dp(208)).apply { topMargin=dp(10) })
+    fun pin(provider: Class<*>) {
+        if(!manager.isRequestPinAppWidgetSupported ||
+            !manager.requestPinAppWidget(ComponentName(this,provider),null,null)) toast(tr(R.string.widget_pin_manual))
+    }
+    if(id==0) button(tr(R.string.widget_pin),primary=true) {
+        pin(providers.getValue(target))
+    }.id=R.id.widget_pin_action
     val choices=group()
     if(options.size>1) picker(choices,R.string.widget_look_target,names,selected,R.id.widget_target) {
         draft.widgetId=options[it].first
@@ -65,6 +74,8 @@ internal fun MainActivity.widgetPage() {
         val sample=WidgetState("RUNNING",-1,now+813_000,0,35,true,4,false,true,"EMPTY",completed=2)
         val remote=when(target) {
             WidgetShape.COMPACT -> FocusWidgets.renderCompact(this,0,sample,now,look=look)
+            WidgetShape.TODAY -> FocusWidgets.render(this,0,true,sample,now,look=look,
+                today=TodayText(tr(R.string.widget_today_sample),tr(R.string.widget_today_next)))
             WidgetShape.QUICK -> FocusWidgets.renderQuick(this,0,sample,now,look=look)
             else -> FocusWidgets.render(this,0,target==WidgetShape.WIDE,sample,now,look=look)
         }
@@ -75,8 +86,8 @@ internal fun MainActivity.widgetPage() {
             if(v is ViewGroup) for(i in 0 until v.childCount) disable(v.getChildAt(i))
         }
         disable(view)
-        val width=if(target==WidgetShape.WIDE) -1 else dp(172)
-        val height=if(target==WidgetShape.SQUARE) dp(168) else dp(72)
+        val width=if(target==WidgetShape.WIDE || target==WidgetShape.TODAY) -1 else dp(172)
+        val height=when(target) { WidgetShape.TODAY -> dp(148); WidgetShape.SQUARE -> dp(168); else -> dp(72) }
         preview.removeAllViews()
         preview.addView(view,FrameLayout.LayoutParams(width,height,Gravity.CENTER).apply {
             if(width==-1) { leftMargin=dp(8); rightMargin=dp(8) }
@@ -88,7 +99,11 @@ internal fun MainActivity.widgetPage() {
         render()
         FocusWidgets.refresh(this)
     }
-    entry(group(),R.string.task_slots,icon="calendar") { taskShortcuts() }
+    groupCaption(tr(R.string.widget_more))
+    val other=group()
+    entry(other,R.string.ag_widget,icon="calendar") { pin(AgendaWidget::class.java) }
+    entry(other,R.string.task_widget,icon="focus") { pin(PlannerWidget::class.java) }
+    entry(other,R.string.task_slots,icon="calendar") { taskShortcuts() }
     render()
     watchPicker(style,look.style.ordinal) { applyChange(look.copy(style=WidgetStyle.entries[it])) }
     watchPicker(panel,look.panel.ordinal) { applyChange(look.copy(panel=WidgetPanel.entries[it])) }
