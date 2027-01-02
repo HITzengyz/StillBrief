@@ -45,6 +45,9 @@ fn card(data: &Value, now: i64) -> Value {
 }
 
 #[cfg(target_os = "macos")]
+pub use mac::tray_time;
+
+#[cfg(target_os = "macos")]
 mod mac {
     use super::*;
     use crate::runtime::Engine;
@@ -54,6 +57,7 @@ mod mac {
     };
     static HOST: OnceLock<AppHandle> = OnceLock::new();
     extern "C" {
+        fn sb_tray_time(item: *const c_void, time: *const c_char);
         fn sb_install(window: *mut c_void, event: extern "C" fn(*const c_char));
         fn sb_chrome(
             window: *mut c_void,
@@ -63,6 +67,16 @@ mod mac {
             locked: bool,
         );
         fn sb_card(data: *const u8, length: usize);
+    }
+
+    pub fn tray_time(tray: &tauri::tray::TrayIcon, time: String) {
+        let _ = tray.with_inner_tray_icon(move |inner| {
+            if let Some(item) = inner.ns_status_item() {
+                let title = CString::new(time).expect("formatted timer");
+                // Tauri runs this closure on the main thread and retains the item for the call.
+                unsafe { sb_tray_time(std::ptr::from_ref(&*item).cast(), title.as_ptr()) };
+            }
+        });
     }
 
     extern "C" fn event(action: *const c_char) {

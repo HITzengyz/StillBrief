@@ -244,6 +244,26 @@ typealias DispatchAction = @convention(c) (UnsafePointer<CChar>) -> Void
     }
 }
 
+@_cdecl("sb_tray_time") @MainActor
+func updateTrayTime(_ pointer: UnsafeRawPointer, _ value: UnsafePointer<CChar>) {
+    let item = Unmanaged<NSStatusItem>.fromOpaque(pointer).takeUnretainedValue()
+    guard let button = item.button else { return }
+    let time = String(cString: value)
+    if time.isEmpty {
+        button.title = ""
+        item.length = NSStatusItem.variableLength
+        return
+    }
+    if button.title.isEmpty {
+        button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        button.alignment = .left
+        // Reserve the longest supported interval once, including AppKit's icon and margins.
+        button.title = "180:00"
+        item.length = ceil(button.intrinsicContentSize.width)
+    }
+    button.title = time.count == 5 ? "\u{2007}" + time : time
+}
+
 @_cdecl("sb_install") @MainActor func install(_ pointer: UnsafeMutableRawPointer, _ action: @escaping DispatchAction) {
     CalendarToolbar.shared.attach(to: Unmanaged<NSWindow>.fromOpaque(pointer).takeUnretainedValue(), action: action)
 }

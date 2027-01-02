@@ -362,7 +362,7 @@ fn menus(app: &AppHandle) -> tauri::Result<()> {
             }
             let _ = tray.set_tooltip(Some(format!("息间 {title} {time}")));
             #[cfg(target_os = "macos")]
-            let _ = tray.set_title(Some(time));
+            surface::tray_time(&tray, time);
             let delay = if kind == "running"
                 || kind == "paused" && relay::deadline(&e.lock().data["timer"]).is_some()
             {
