@@ -2,6 +2,7 @@ package com.focusinbox.app
 
 import android.content.Context
 import android.database.sqlite.SQLiteException
+import android.os.SystemClock
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -57,7 +58,7 @@ internal object DesktopLink {
             worker?.interrupt()
             worker=null
         }
-        if(reset) Store(c).use { db -> db.transaction { db.set("desktopSession",null) } }
+        if(reset) Store(c).use { db -> db.transaction { db.resetRelay() } }
         if(!listen || worker?.isAlive==true) return
         worker=thread(start=false,isDaemon=true,name="focus-link") { listenForCommands(c) }.also { it.start() }
     }
@@ -71,20 +72,59 @@ internal object DesktopLink {
                 if(profile.isEmpty()) return
                 val remote=PlanRemote(profile)
                 var revision:String?=null
+                var tag:String?=null
+                var retryModernAt=0L
+                if(Store(c).use { it.relayPending()!=null }) pushRelay(c,keep=true)
                 while(worker===self && !self.isInterrupted) {
-                    val cmd=remote.focus(revision)
+                    val epoch=relayEpoch.get()
+                    val snapshot=if(SystemClock.elapsedRealtime()<retryModernAt) {
+                        val f=remote.focus(revision) ?: continue
+                        JSONObject().put("focus",f).put("history",org.json.JSONArray())
+                    } else {
+                        val result=try { remote.relay(tag) } catch(_:UpdateSyncServer) {
+                            retryModernAt=SystemClock.elapsedRealtime()+120_000
+                            synchronized(this) {
+                                if(worker!==self) return
+                                if(!c.planPrefs().getBoolean("oldServer",false)) {
+                                    Store(c).use { db -> db.transaction { db.resetRelay() } }
+                                    c.planPrefs().edit().putBoolean("oldServer",true).apply()
+                                    PlanSync.revision.incrementAndGet()
+                                }
+                            }
+                            continue
+                        }
+                        tag=result.first
+                        if(worker!==self) return
+                        if(c.planPrefs().getBoolean("oldServer",false)) {
+                            c.planPrefs().edit().remove("oldServer").apply()
+                            PlanSync.revision.incrementAndGet()
+                        }
+                        result.second ?: continue
+                    }
                     backoff=5_000L
-                    if(cmd==null) continue
+                    val cmd=snapshot.getJSONObject("focus")
                     revision=cmd.getString("rev")
-                    if(revision.isEmpty()) continue
                     val ack=synchronized(this) {
                         if(worker!==self || !Settings(c).paired || !enabled(c)) return
-                        TimerEngine.desktop(c,cmd)
+                        if(epoch!=relayEpoch.get()) "pending" else TimerEngine.relay(c,snapshot)
                     }
-                    if(cmd.optString("ack")!=ack)
+                    if(ack=="pending") {
+                        tag=null
+                        revision=null
+                        // WorkManager owns retries while offline. Avoid polling the
+                        // server while there is still a local change to send.
+                        var delay=250L
+                        while(worker===self && Store(c).use { it.relayPending()!=null }) {
+                            Thread.sleep(delay)
+                            delay=minOf(delay*2,5_000L)
+                        }
+                        continue
+                    }
+                    if(revision.isNotEmpty() && cmd.optString("ack")!=ack)
                         remote.publishFocus(JSONObject().put("base",revision).put("ack",ack))
                 }
-            } catch(_:InvalidPair) { return }
+            } catch(_:InterruptedException) { return }
+              catch(_:InvalidPair) { return }
               catch(_:IOException) { /* Transient network failure, reconnect below. */ }
               catch(_:SQLiteException) { /* Storage may be temporarily unavailable. */ }
               catch(_:GeneralSecurityException) { return }

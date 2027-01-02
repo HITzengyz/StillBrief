@@ -11,11 +11,12 @@
 
 ### 准备文件
 
-在服务器上下载与客户端对应的同步服务压缩包，解压后进入 `StillBrief-Sync`。也可以直接用仓库里的文件。
+这版和安卓 2.21.0、桌面 1.5.0 配套。已经部署过的，直接看[更新步骤](#更新备份和换服务器)。第一次部署，把 `StillBrief-Sync-2.21.0.zip` 放到服务器上，解压后进入 `StillBrief-Sync`。也可以从包含新版的源码目录进入 `sync-server/`。
 
 ```sh
-git clone https://github.com/HITzengyz/StillBrief.git
-cd StillBrief/sync-server
+unzip StillBrief-Sync-2.21.0.zip
+cd StillBrief-Sync
+python3 -B -m unittest -v    # 可选，用临时数据自测
 ```
 
 下文的命令都从这个目录开始。两种 Docker 方案需要 Docker 和 Compose v2。第一次配置时运行 `cp .env.example .env`，然后编辑 `.env`。已有配置的用户直接编辑原文件。只选下面一种方式。
@@ -56,14 +57,15 @@ umask 077
 ssh my-server 'cat /path/to/StillBrief/sync-server/data/StillBrief-pair.json' > StillBrief-pair.json
 ```
 
-若 SSH 账号没有权限，可在服务器上用有权限的账号将这个文件单独复制到自己的私有目录，再通过 SFTP 取回。**拿到配对文件的人可以读写计划和控制联动。** 请直接传给自己的设备，别放进公开网盘、静态站点目录或 Issue。
+若 SSH 账号没有权限，可在服务器上用有权限的账号将这个文件单独复制到自己的私有目录，再通过 SFTP 取回。**拿到配对文件的人可以读写计划、控制联动，并读取发到服务端的摘要。** 请直接传给自己的设备，别放进公开网盘、静态站点目录或 Issue。
 
 ## 两端怎么配对
 
 1. Windows 或 Mac 打开息间，点左下角 **设置 → 导入配对文件**，确认服务器地址。
 2. 打开 **设置 → 添加设备**，用手机扫码或点 **复制配对链接**。新设备打开链接，核对地址并点 **开始同步**。也可复制后在电脑 **设置** 或安卓 **设置 → 日历与多端同步** 里选 **粘贴配对链接**。如果两端同一天已有不同安排，先核对再选择保留哪一整天。
 3. 在电脑上排一段明天 14:00 的组会，打开手机，把它改到 14:30。电脑收到新时间，就说明两个方向都通了。
-4. 要联动计时，在手机上允许通知读取并确认监听已连接。在电脑点 **开始这件事**，底栏出现「手机已响应」后，再试暂停和继续。只想同步日程，在桌面设置里关闭 **专注联动**。
+4. 手机允许通知读取，确认监听已连接，检查两端的 **跨端专注接力** 都已开启。在手机上开始，电脑暂停，手机继续，电脑结束。两端「实际」用时都应扣掉暂停时间。
+5. 想看电脑摘要，打开安卓 **设置 → 日历与多端同步 → 发送摘要到电脑**。电脑设置里的 **接收手机摘要** 默认开启。用一条无敏感内容的普通消息试一次专注汇总，再点电脑底栏的铃铛。打开日程建议，修改后保存，回到手机检查安排。
 
 <p>
   <img src="https://raw.githubusercontent.com/HITzengyz/StillBrief/desktop-v1.1.0/docs/images/shixu-desktop.png" width="600" alt="网页上将组会改到 14:30">
@@ -82,7 +84,11 @@ ssh my-server 'cat /path/to/StillBrief/sync-server/data/StillBrief-pair.json' > 
 
 桌面每分钟检查一次，手机回到前台会检查，停在前台时约每两分钟检查一次。保存后会主动同步。手机后台的周期任务约每 15 分钟由系统安排。离线时，桌面和手机保留本地改动，重新联网后再提交。网页保存失败时请保持该页面打开，恢复网络后再保存。
 
-计划按北京时间显示。每次同步以一天为单位，删除也会同步。实际用时、待办、回顾和手机通知留在各自设备上。专注联动只从电脑发往手机，同时由一台电脑控制。已有独立专注时，手机优先保留自己的计时。电脑超过五分钟未续期，服务器会在下次读取时结束这次联动。
+日程按北京时间显示，以一天为单位同步，删除也会同步。手动补记的用时、待安排事项、下一步备注和回顾留在各自设备。确认保存后的日程跟其他计划一起同步。
+
+**跨端专注接力**默认开启，手机和电脑都能控制同一次计时。服务保存当前计时和已结束的专注时段，设备重连时取近 30 天内最新 120 次。循环会一直继续到设定的上限或手动停止。旧客户端发起的单向联动仍按旧规则续期。两端要同时使用接力，请都升级后再开始新一轮。
+
+**发送摘要到电脑**在安卓上默认关闭。开启后，服务按时间保存摘要正文和可选的日程建议，电脑可取近 24 小时内最新 40 条。原始通知和即时转发不参与。过期记录在访问接口时清理。服务不会调用模型。能访问数据目录、备份或配对凭据的人可能看到其中的内容，请只给自己的设备使用。
 
 ## 已有反向代理
 
@@ -114,7 +120,37 @@ sudo systemctl status stillbrief --no-pager
 
 ## 更新、备份和换服务器
 
-**更新程序**。保留原来的 `.env` 和数据目录。更新源码后在同一目录运行 `docker compose up -d --force-recreate`。IP 模式每次都要带上 `-f compose.ip.yaml`。systemd 方式只替换程序文件，再重启服务。
+**从旧版升级**。先让手机和电脑同步完计划，结束正在接力的专注。把新压缩包解压到单独目录。下面两种方式只选与你原来相同的一种。保留原来的地址、令牌、证书、环境配置和数据库。首次启动会在原 SQLite 库里新增接力和摘要表。已配对的设备可以继续用，重启前还没用过的邀请需要重新生成。
+
+**systemd**。下例适用于本页的默认路径，从新版本的解压目录运行。自定义部署先用 `systemctl cat stillbrief` 核对服务名、程序和数据目录，再换成实际路径。
+
+```sh
+set -e
+backup="/var/backups/stillbrief-$(date +%Y%m%d-%H%M%S)"
+sudo install -d -m 700 "$backup"
+sudo systemctl stop stillbrief
+sudo cp -aL /var/lib/stillbrief "$backup/data"
+sudo cp -a /etc/stillbrief.env /opt/stillbrief/server.py /opt/stillbrief/serve.py "$backup/"
+sudo install -m 644 server.py serve.py /opt/stillbrief/
+sudo systemctl start stillbrief
+sudo systemctl is-active stillbrief
+```
+
+**Docker Compose**。在旧服务目录中运行，把 `new` 改成新版的解压路径。IP 模式把下方所有 `docker compose` 换成 `docker compose -f compose.ip.yaml`。
+
+```sh
+set -e
+new=/path/to/StillBrief-Sync
+backup="../stillbrief-backup-$(date +%Y%m%d-%H%M%S)"
+mkdir -m 700 "$backup"
+docker compose stop plans
+sudo cp -a data .env server.py serve.py app.js index.html style.css "$backup/"
+cp "$new"/server.py "$new"/serve.py "$new"/app.js "$new"/index.html "$new"/style.css ./
+docker compose up -d --force-recreate --no-deps plans
+docker compose ps plans
+```
+
+先核对旧日程，再试上面的双向接力。若启动失败，查看 `journalctl -u stillbrief -n 30` 或 `docker compose logs --tail=30 plans`。需要回退时停掉息间服务，换回备份中的旧程序，再启动。保留现有数据目录以免覆盖升级后的新日程。备份中包含配对凭据和可能尚未过期的摘要，妥善保管。
 
 **迁移**。先让两端完成同步并暂停编辑。下面以域名版为例，IP 版把 `docker compose` 换成 `docker compose -f compose.ip.yaml`。
 
@@ -146,4 +182,6 @@ IP 模式的证书到期前，先停服务，把数据目录中的 `local.pem`�
 
 在本目录执行 `python3 -B -m unittest -v`。从仓库根目录还可以运行 `cargo test --release --locked --manifest-path desktop/src-tauri/Cargo.toml local_server_round_trip`，用桌面客户端实际连接临时 HTTPS 服务，测试鉴权、同步和重启后读取。需要 Rust、桌面端构建环境、Python 和 OpenSSL。
 
-接口使用 `Authorization: Bearer <token>`。`GET /api/plans` 支持 ETag，`POST /api/plans` 按日期和版本更新，冲突返回 409。`GET /api/pair` 读取配对资料，受令牌保护的 `POST /api/pair` 签发、查询和撤销邀请（新版签发请求为 `{"action":"issue","ttl":600}`），新设备通过 `POST /api/pair/claim` 提交一次性随机码，`/api/focus` 用于计时联动。
+接口使用 `Authorization: Bearer <token>`。`GET /api/plans` 支持 ETag，`POST /api/plans` 按日期和版本更新，冲突返回 409。`GET /api/pair` 读取配对资料，受令牌保护的 `POST /api/pair` 签发、查询和撤销邀请（新版签发请求为 `{"action":"issue","ttl":600}`），新设备通过 `POST /api/pair/claim` 提交一次性随机码，`POST /api/focus` 按版本提交计时操作。
+
+`GET /api/relay` 返回共享时钟和已结束的时段。桌面打开摘要接收时使用 `GET /api/relay/desktop`。单独开启摘要时用 `GET /api/briefs`。手机用 `POST /api/briefs` 按唯一标识提交摘要，相同内容的重复请求只存一次。读取接口支持 ETag，内容未变化时最多等待 24 秒。

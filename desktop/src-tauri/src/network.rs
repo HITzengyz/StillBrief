@@ -102,6 +102,9 @@ impl Server {
             r = r.bearer_auth(&self.profile.token)
         }
         if let Some(t) = tag {
+            if route.starts_with("relay") || route == "briefs" {
+                r = r.timeout(Duration::from_secs(36));
+            }
             r = r.header("If-None-Match", t)
         }
         let mut res = r.send().await.map_err(|_| ERROR)?;

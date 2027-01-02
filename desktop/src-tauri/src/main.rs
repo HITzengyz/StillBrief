@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod book;
+mod briefs;
 mod network;
 mod pairing;
+mod relay;
 mod runtime;
 mod storage;
 mod surface;
@@ -38,12 +40,26 @@ fn connect(state: State<Engine>, channel: Channel<String>) -> Value {
     snapshot
 }
 #[tauri::command]
-fn edit(state: State<Engine>, patch: book::Edit) -> Result<()> {
+fn edit(app: AppHandle, state: State<Engine>, patch: book::Edit) -> Result<()> {
     let mut m = state.lock();
     let paired = m.server.is_some();
     m.change(|b| patch.apply(b, paired))?;
     if m.data["link"] != true {
         m.link = ""
+    }
+    if m.data["receive_briefs"] == false {
+        m.briefs.clear();
+    }
+    let hide = m.data["receive_briefs"] == false || m.data["brief_banner"] == false;
+    if hide {
+        m.banner = None;
+        m.presented = None
+    }
+    drop(m);
+    if hide {
+        if let Some(old) = app.get_webview_window("brief-notice") {
+            let _ = old.destroy();
+        }
     }
     state.wake();
     Ok(())
@@ -122,6 +138,13 @@ fn release_window(window: WebviewWindow, state: State<Engine>, view: Value) -> t
     window.destroy()
 }
 
+fn internal_url(url: &tauri::Url) -> bool {
+    matches!(
+        (url.scheme(), url.host_str()),
+        ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
+    )
+}
+
 fn show(app: &AppHandle) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window("main") {
         w.unminimize()?;
@@ -135,12 +158,7 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
         .inner_size(1192., 820.)
         .min_inner_size(760., 520.)
         .disable_drag_drop_handler()
-        .on_navigation(|url| {
-            matches!(
-                (url.scheme(), url.host_str()),
-                ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
-            )
-        })
+        .on_navigation(internal_url)
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
     #[cfg(windows)]
     let builder = builder.transparent(true).effects(
@@ -193,7 +211,16 @@ fn quit(app: &AppHandle) {
     if e.quitting.swap(true, Ordering::SeqCst) {
         return;
     }
-    if let Err(err) = e.mutate_timer("stop", None) {
+    // Exiting a client is not a Stop command for the other device.
+    let relay = {
+        let m = e.lock();
+        m.server.is_some() && m.data["link"] == true && m.data["timer"]["base"].is_string()
+    };
+    if let Err(err) = if relay {
+        Ok(())
+    } else {
+        e.mutate_timer("stop", None)
+    } {
         e.quitting.store(false, Ordering::SeqCst);
         app.dialog().message(err).show(|_| {});
         return;
@@ -306,6 +333,19 @@ fn menus(app: &AppHandle) -> tauri::Result<()> {
         let mut minute = -1;
         loop {
             let at = now();
+            {
+                let mut m = e.lock();
+                if relay::deadline(&m.data["timer"]).is_some_and(|d| d <= at) {
+                    let paired = m.server.is_some();
+                    if m.change(|b| book::timer(b, "stop", None, at, paired))
+                        .is_ok()
+                    {
+                        e.focus.notify_one();
+                        m.send("changed");
+                        forced = true;
+                    }
+                }
+            }
             let (title, time, kind) = book::tray(&e.lock().data, at);
             if forced || minute != at / 60000 || cfg!(windows) {
                 surface.publish(&app, at, forced);
@@ -323,7 +363,9 @@ fn menus(app: &AppHandle) -> tauri::Result<()> {
             let _ = tray.set_tooltip(Some(format!("息间 {title} {time}")));
             #[cfg(target_os = "macos")]
             let _ = tray.set_title(Some(time));
-            let delay = if kind == "running" {
+            let delay = if kind == "running"
+                || kind == "paused" && relay::deadline(&e.lock().data["timer"]).is_some()
+            {
                 1000
             } else {
                 60000 - at % 60000
@@ -372,6 +414,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             connect,
             surface::chrome,
+            briefs::brief_banner,
+            briefs::dismiss_brief,
             load,
             edit,
             timer,

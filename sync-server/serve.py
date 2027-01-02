@@ -11,7 +11,7 @@ from server import Handler, Plans, access_token, certificate, write_pair
 
 class Api(Handler):
     def do_GET(self):
-        if self.path not in ('/api/pair', '/api/plans', '/api/focus'):
+        if self.path not in ('/api/pair', '/api/plans', '/api/focus', '/api/relay', '/api/relay/desktop', '/api/briefs'):
             self.reply(404, {})
             return
         super().do_GET()

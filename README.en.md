@@ -6,7 +6,7 @@ When we're deep in code, reading a paper, or trying to finish a draft, we rarely
 
 **StillBrief** acts as a quiet buffer between your phone and your attention. **Your phone keeps catching notifications during focus sessions, AI reviews them in batches at an interval you set, and you get pinged when there's something worth checking.** If it's all noise, your phone stays silent.
 
-[Android 2.20.0](https://github.com/HITzengyz/StillBrief/releases/tag/v2.20.0) · [Windows and macOS 1.4.0](https://github.com/HITzengyz/StillBrief/releases/tag/desktop-v1.4.0) · [Android quick start](#quick-start) · [Self-hosting](#self-hosting) · [中文](README.md)
+Published builds · [Android 2.20.0](https://github.com/HITzengyz/StillBrief/releases/tag/v2.20.0) · [Windows and macOS 1.4.0](https://github.com/HITzengyz/StillBrief/releases/tag/desktop-v1.4.0) · [Android quick start](#quick-start) · [Self-hosting](#self-hosting) · [中文](README.md)
 
 [Standalone Android app](https://github.com/HITzengyz/StillBrief/releases/tag/v2.13.1) for focus and notifications only.
 
@@ -16,13 +16,13 @@ Drag across the left column to plan a block of work. Start the timer when you ac
 
 ![Planned and actual time in the desktop app, using sample entries](docs/images/desktop-day.png)
 
-On Mac, open **设置 → 桌面小组件** in desktop version 1.4. Pick **小号** for the timer or **中号** to see your next appointment too. Close the calendar window and use the controls right on your desktop. On Windows, the taskbar icon shows how far you are into the round.
+On Mac, open **设置 → 桌面小组件** in desktop version 1.4 or later. Pick **小号** for the timer or **中号** to see your next appointment too. Close the calendar window and use the controls right on your desktop. On Windows, the taskbar icon shows how far you are into the round.
 
 <p><img src="docs/images/desktop-card.png" width="572" alt="Mac desktop cards with a timer and an upcoming meeting"></p>
 
 ## Self-hosting
 
-Both apps work locally. To share plans, run one [sync service](sync-server/) per person. Download and extract the [sync server 2.19.0 bundle](https://github.com/HITzengyz/StillBrief/releases/download/desktop-v1.2.0/StillBrief-Sync-2.19.0.zip) or use `sync-server/` in this repository. With Docker Compose v2 installed, run `cp .env.example .env` once in the service directory. Choose one setup.
+Both apps work locally. To share plans, run one [sync service](sync-server/) per person. Unzip `StillBrief-Sync-2.21.0.zip` and open `StillBrief-Sync/` or use `sync-server/` from this repository. With Docker Compose v2 installed, run `cp .env.example .env` once for a fresh install. Keep your data directory and configuration when upgrading.
 
 | Setup | Edit `.env` | Start |
 | --- | --- | --- |
@@ -37,7 +37,17 @@ Pairing links require desktop 1.2.0+ or Android 2.19.0+, with sync server 2.19.0
 
 Schedule a meeting on the computer, move it on your phone, then check the updated time on the computer. If both devices changed the same day, choose which day's plan to keep.
 
-Plans sync in both directions. Desktop focus sessions control the phone by default. Disable **专注联动** on desktop for plans alone. Local time logs, reviews, unscheduled tasks and notification contents stay on each device. For migration, stop the service and back up the entire `data/` directory and `.env`. Reimport the generated pairing file if your endpoint, token or pinned certificate changes. See the [deployment guide in Chinese](sync-server/README.md) for systemd, reverse proxy setup and backups.
+Plans sync in both directions. Back up the entire data directory and configuration before updating the service. Keep the same endpoint, token and certificate to preserve existing pairings. See the [deployment guide in Chinese](sync-server/README.md) for systemd, reverse proxy setup and migration.
+
+### Pick up where you left off
+
+For these features, update the sync service to 2.21.0 first, then install Android 2.21.0 and desktop 1.5.0. Start a 35-minute session on your phone and check the time left on your computer. You can pause on one and resume on the other. Both devices record the same intervals. Turn off **跨端专注接力** on desktop if you only want the calendar.
+
+To get summaries on your computer, enable **Settings → Calendar and sync → Send summaries to desktop** on Android. Click the bell in the desktop footer to catch up on the past 24 hours. You can switch off **新摘要弹出提醒** to read them on your own time. Your existing phone or Feishu reminders still work.
+
+If a message says “Lab meeting tomorrow at 3, bring the results,” use **转为日程** to check the date and save the meeting. No end time? The editor suggests 30 minutes. Keep the prep task in **待安排** until you know when to do it. It stays on that device until you schedule it.
+
+If a task runs into the next one, preview a later start for flexible work. Fixed meetings stay put. Leave yourself a note about where to resume and check the daily review for work you tend to underestimate.
 
 ## Android calendar
 
@@ -139,7 +149,7 @@ Plug in your own OpenAI, Anthropic, or DeepSeek API key. Requests go straight to
 
 ## Quick start
 
-Install [StillBrief-Shixu-2.20.0.apk](https://github.com/HITzengyz/StillBrief/releases/tag/v2.20.0) on Android 8.0 or later. The Focus screen walks you through three steps on first launch. Tap × to skip and pick up later in **Settings**.
+Install `StillBrief-Shixu-2.21.0.apk` on Android 8.0 or later. [Published builds](https://github.com/HITzengyz/StillBrief/releases) are also available. The Focus screen walks you through three steps on first launch. Tap × to skip and pick up later in **Settings**.
 
 To switch to English, look for **语言 / Language** under **通用** near the bottom of Settings. The screenshots here show the Chinese interface.
 

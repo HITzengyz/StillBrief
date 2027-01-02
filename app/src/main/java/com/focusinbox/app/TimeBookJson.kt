@@ -32,9 +32,11 @@ internal object TimeBookJson {
 
     fun plan(slots:List<Slot>)=JSONArray(slots.map { s ->
         JSONObject().put("id",s.id).put("project",s.project).put("from",s.from).put("until",s.until).put("title",s.title)
+            .apply { if(s.fixed) put("fixed",true) }
     })
     fun readPlan(array:JSONArray)=array.items(96) {
-        Slot(it.id("project"),it.number("from",1439).toInt(),it.number("until",1440).toInt(),it.str("title"),it.id("id"))
+        Slot(it.id("project"),it.number("from",1439).toInt(),it.number("until",1440).toInt(),it.str("title"),it.id("id"),
+            if(it.has("fixed")) requireNotNull(it.get("fixed") as? Boolean) else false)
     }.also { require(it.isValidPlan()) }
 
     fun day(key: LocalDate,d: TaskDay) = row("day",key.toString(),d.rev).put("day",

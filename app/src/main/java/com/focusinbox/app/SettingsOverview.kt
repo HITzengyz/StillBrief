@@ -296,7 +296,10 @@ internal fun MainActivity.dataPage() {
         toast(tr(if(deleted) R.string.records_deleted else R.string.records_busy))
     }
     destructive(R.string.delete_keys,R.string.delete_keys_title,R.string.delete_keys_help) {
-        settings.clearSecrets(); remotePrefs().edit().clear().apply(); PlanSync.schedule(this)
+        DesktopBrief.enable(this,false)
+        settings.clearSecrets(); remotePrefs().edit().clear().apply()
+        DesktopLink.refresh(this,reset=true)
+        PlanSync.schedule(this)
         draft.ai=null; draft.delivery=null
         FocusWidgets.refresh(this); closePage()
     }

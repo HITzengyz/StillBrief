@@ -77,6 +77,7 @@ internal fun MainActivity.slotEditor(k:LocalDate,b:TimeBook,d:TaskDay,old:Slot?,
     }
     val from=clock(R.string.task_begin,range.first)
     val until=clock(R.string.task_until,range.second)
+    val fixed=switchRow(body,R.string.shift_fixed,old?.fixed==true,R.id.shift_fixed) { _,_-> }
     fun minute(input:EditText):Int {
         val text=input.text.toString().trim()
         if(input===until && (text=="24:00" || text=="00:00")) return 1440
@@ -85,7 +86,7 @@ internal fun MainActivity.slotEditor(k:LocalDate,b:TimeBook,d:TaskDay,old:Slot?,
     editor(if(old==null) R.string.ag_new else R.string.ag_edit,body) {
         try {
             val updated=Slot(list[picker.selectedItemPosition].id,minute(from),minute(until),
-                name.text.toString().trim(),old?.id ?: newId())
+                name.text.toString().trim(),old?.id ?: newId(),fixed.isChecked)
             val ok=Store(this).use { it.replacePlan(k,d.slots,d.slots.filterNot { it==old }+updated) }
             if(ok) {
                 PlanSync.push(this)

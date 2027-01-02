@@ -130,4 +130,16 @@
     <item name="ag_add" type="id"/>
     <item name="ag_tools" type="id"/>
     <item type="id" name="desktop_link"/>
+    <item type="id" name="desktop_brief"/>
+    <item name="idea_convert" type="id"/>
+    <item name="idea_title" type="id"/>
+    <item name="idea_date" type="id"/>
+    <item name="idea_from" type="id"/>
+    <item name="idea_until" type="id"/>
+    <item name="idea_queue" type="id"/>
+    <item name="shift_fixed" type="id"/>
+    <item name="shift_preview" type="id"/>
+    <item name="resume_note" type="id"/>
+    <item name="resume_edit" type="id"/>
+    <item name="review_schedule" type="id"/>
 </resources>

@@ -62,6 +62,7 @@ class MainActivity : Activity() {
         resources.configuration.run { screenWidthDp<370*fontScale }
     private var historyTab=0
     private var clock: CountdownTextView?=null
+    private var resumeNote:Button?=null
     private var status: TextView?=null
     private var roundNote: TextView?=null
     private var dialHint: TextView?=null
@@ -233,7 +234,7 @@ class MainActivity : Activity() {
         if(which!=WATCH_PAGE) draft.watch=null
         watchButton=null; plansButton=null; activePlan=null
         dialHint=null; detailButton=null; roundDetails=null; expandedRound=null
-        page=which; lastCheck=null; nextCheck=null; lastSummary=null; focusProgress=null; focusAlerts=null; issueSlot=null; clock=null; status=null; roundNote=null; pending=null; startButton=null; pauseButton=null; restButton=null; analyzeButton=null; modeButton=null
+        page=which; lastCheck=null; nextCheck=null; lastSummary=null; focusProgress=null; focusAlerts=null; issueSlot=null; clock=null; resumeNote=null; status=null; roundNote=null; pending=null; startButton=null; pauseButton=null; restButton=null; analyzeButton=null; modeButton=null
         val scroll=pageHost.newScroll(); pageScroll=scroll
         val generation=uiGeneration
         val restoreY=if(resetScroll) 0 else scrollPositions[which] ?: 0
@@ -436,6 +437,9 @@ class MainActivity : Activity() {
             id=R.id.focus_stop; gravity=Gravity.CENTER; setTextColor(palette.secondary); contentDescription=tr(R.string.timer_rest)
             setCompoundDrawables(null,null,null,null)
         }
+        resumeNote=quietAction("",icon="edit") {}.apply {
+            id=R.id.resume_note;visibility=View.GONE;textSize=14f;maxLines=2
+        }
         val info=card().apply { id=R.id.focus_details; roundDetails=this }
         val stats=row(info).apply { isBaselineAligned=false }
         fun statistic(title: Int,weight: Float): TextView {
@@ -563,6 +567,7 @@ class MainActivity : Activity() {
             val running=t.state=="RUNNING"
             if(!running || expandedRound!=t.roundId) expandedRound=null
             val expanded=t.state=="PAUSED" || (running && expandedRound==t.roundId)
+            resumeNote?.let { renderWorkNote(it,db,t,expanded) }
             roundDetails?.visibility=if(expanded) View.VISIBLE else View.GONE
             restButton?.visibility=if(expanded) View.VISIBLE else View.GONE
             val sec=(millis+999)/1000; clock?.apply { setCountdown("%02d:%02d".format(sec/60,sec%60),animateClock && t.state=="RUNNING"); contentDescription=text.toString()+" · "+tr(R.string.timer_adjust_description) }
@@ -855,6 +860,10 @@ class MainActivity : Activity() {
             minWidth=dp(48); minimumWidth=dp(48); setPadding(0,0,0,0)
             setCompoundDrawables(null,null,null,null); gravity=Gravity.END or Gravity.CENTER_VERTICAL
         }
+        if(!b.direct && b.instantKey.isEmpty() && b.message.isNotBlank() &&
+            !VerificationCodes.containsCode("",b.message) && related.none { VerificationCodes.containsCode(it.title,it.body) }) {
+            quietAction(tr(R.string.idea_convert),c,"calendar") { suggestPlan(b) }.id=R.id.idea_convert
+        }
         if(b.state in setOf("FAILED","SEND_FAILED","UNCERTAIN") && (b.instantKey.isEmpty() || (settings.codesActive && VerificationCodes.fresh(b.created,System.currentTimeMillis())))) button(tr(R.string.retry_manual),c) {
             val other=settings.destination.takeIf { !b.direct && b.instantKey.isEmpty() && it!=b.target }
             val reason=when {
@@ -931,8 +940,14 @@ class MainActivity : Activity() {
     internal fun filterNotice(n: Notice,returnPage: Int=1) {
         val actions=Feedback.entries.filter { it!=Feedback.MENTIONS || (n.kind=="group" && n.title.isNotBlank()) }
         val options=actions.map { tr(it.titleId) }+listOf(tr(R.string.filter_notice),tr(R.string.watch_source_menu))+
-            if(n.body.isNotBlank()) listOf(tr(R.string.rule_copy)) else emptyList()
+            (if(n.body.isNotBlank()) listOf(tr(R.string.rule_copy)) else emptyList())+
+            (if(n.body.isNotBlank() && !VerificationCodes.containsCode(n.title,n.body)) listOf(tr(R.string.idea_convert)) else emptyList())
         alert().setTitle(n.title.ifBlank { n.app }).setItems(options.toTypedArray()) { _,which ->
+            if(which==actions.size+3) {
+                noticeDialog?.dismiss()
+                reviewIdea(PlanSuggestion.manual("notice/"+n.id+"/"+n.at,n.body))
+                return@setItems
+            }
             if(which==actions.size+2) {
                 val clip=android.content.ClipData.newPlainText(tr(R.string.rule_copy),n.body)
                 clip.description.extras=android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE",true) }

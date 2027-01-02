@@ -36,15 +36,17 @@
       <button class="solid" data-do="add" aria-label="新建计划"><span data-icon="plus"></span><span class="addword">新建</span></button>
     </div>
     <div class="chart" role="region" aria-label="日程时间轴" tabindex="0"></div><div id="message" role="status" hidden></div>
+    <button class="shift-advice" hidden data-do="shift"></button>
     <div class="foot" aria-label="专注控制">
       <span class="focusicon" data-icon="focus"></span>
-      <div class="nowtask"><b class="focusname">自由专注</b><small class="elapsed"></small></div>
+      <button class="nowtask" data-do="note" title="记下下一步"><b class="focusname">自由专注</b><small class="elapsed"></small><small id="next-step" hidden></small></button>
       <div class="spacer"></div>
       <div class="countlabel"><b>下次检查</b><small></small></div>
       <span class="time"></span>
       <button class="ic action" data-do="pause" aria-label="暂停" data-icon="pause"></button>
       <button class="ic action" data-do="stop" aria-label="结束专注" data-icon="stop"></button>
       <span class="break"></span>
+      <button class="ic inbox" data-do="briefs" title="手机摘要" aria-label="手机摘要" data-icon="bell"></button>
       <button class="ic" data-do="compact" aria-label="切换专注小窗" data-icon="mini"></button>
     </div>
     <form class="float" hidden>
@@ -52,10 +54,13 @@
       <label>事项<input name="subject" maxlength="64" required autocomplete="off" placeholder="想做点什么"></label>
       <label>项目<select name="group"></select></label>
       <label id="length">预计用时（分钟）<input type="number" min="1" max="1440" name="duration"></label>
+      <label id="plan-date" hidden>日期<input type="date" name="ondate" min="0001-01-01" max="9999-12-31"></label>
       <div class="line" id="times">
         <label>开始<input type="time" name="begin" required></label>
         <label>结束<input type="time" name="finish" required></label>
       </div>
+      <label id="fixed-line"><input type="checkbox" name="fixed">固定时间，顺延时保留</label>
+      <small id="plan-hint" hidden>未注明结束时间，暂排 30 分钟。</small>
       <button class="startplan" data-do="start" type="button"><span data-icon="play"></span>开始这件事</button>
       <div class="err" role="alert"></div>
       <div class="line buttons"><button type="button" class="remove" data-do="remove">删除</button><div class="spacer"></div><button type="button" class="softbtn" data-do="close">取消</button><button class="solid" data-do="save" type="button">保存</button></div>
@@ -70,7 +75,9 @@
       <label>侧栏显示本周目标<input type="checkbox" id="goals"></label>
       <hr>
       <strong>电脑与手机</strong>
-      <label>专注联动<input type="checkbox" id="link"></label>
+      <label>跨端专注接力<input type="checkbox" id="link"></label>
+      <label>接收手机摘要<input type="checkbox" id="receive_briefs"></label>
+      <label id="banner-setting">新摘要弹出提醒<input type="checkbox" id="brief_banner"></label>
       <p id="help"></p>
       <div class="line">
         <button class="solid" data-do="paste-link">粘贴配对链接</button>
@@ -96,6 +103,23 @@
         <button class="solid" data-do="copy-link" disabled aria-live="polite">复制配对链接</button>
         <button class="softbtn" data-do="show-code">重新生成</button>
       </div>
+    </dialog>
+    <dialog class="config" id="workday" aria-labelledby="work-title">
+      <div class="line between"><strong id="work-title"></strong>
+        <button class="ic" data-do="hide-workday" aria-label="关闭" data-icon="x"></button></div>
+      <div class="work-body"></div>
+      <div class="line work-actions"></div>
+    </dialog>
+    <dialog class="config" id="briefs" aria-labelledby="brief-title">
+      <div class="line between">
+        <strong id="brief-title">手机摘要</strong>
+        <div class="line">
+          <button class="read-all" data-do="read-all">全部已读</button>
+          <button class="ic" data-do="hide-briefs" aria-label="关闭手机摘要" data-icon="x"></button>
+        </div>
+      </div>
+      <p id="brief-status" role="status"></p>
+      <div class="brief-list"></div>
     </dialog>
   </div>
 </div>

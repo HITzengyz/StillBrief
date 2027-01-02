@@ -131,6 +131,7 @@ el('editor').onsubmit=e=>{
   e.preventDefault();
   const s={id:editing || crypto.randomUUID(),from:minutes(el('start').value),until:minutes(el('end').value),
     title:el('name').value.trim(),project:el('project').value,name:el('project').selectedOptions[0].text};
+  if(plan().slots.find(v=>v.id===editing)?.fixed) s.fixed=true;
   const slots=plan().slots.filter(v=>v.id!==s.id).concat(s).sort((a,b)=>a.from-b.from);
   if(s.until<=s.from || slots.some((v,i)=>i>0 && v.from<slots[i-1].until) || slots.length>96) {
     el('error').textContent='结束要晚于开始，时段不能重叠，每天最多 96 段。'; return;

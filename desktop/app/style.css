@@ -236,3 +236,40 @@ html{color-scheme:light dark}body{margin:0;overflow:hidden}
  #sbdesk26 button[aria-pressed=true],#sbdesk26 button:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
  #sbdesk26 .hair{background:Highlight}
 }
+
+#sbdesk26 .inbox{position:relative}
+#sbdesk26 .inbox.unread{color:var(--accent)}
+#sbdesk26 .inbox.unread:after,#sbdesk26 .brief-list .unread time:before,#sbdesk26.brief-notice i{content:"";display:inline-block;background:var(--accent);width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:2px}
+#sbdesk26 .inbox.unread:after{position:absolute;right:4px;top:3px;box-shadow:0 0 0 2px var(--paper);margin:0}
+#sbdesk26 #briefs{width:min(488px,92%);max-height:80vh;overflow:hidden}
+#sbdesk26 #briefs[open]{display:flex;flex-direction:column}
+#sbdesk26 #briefs button:not(.ic,.solid){color:var(--accent);padding:5px 9px;font-size:12px}
+#sbdesk26 .brief-list{overflow:auto;overscroll-behavior:contain;min-height:0;user-select:text}
+#sbdesk26 .brief-list article{padding:13px 0;border-top:1px solid var(--rule)}
+#sbdesk26 .brief-list time{font-size:12px;color:var(--sub)}
+#sbdesk26 .brief-list .body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;margin:5px 0}
+#sbdesk26.brief-notice{background:var(--paper);height:100vh;position:relative}
+#sbdesk26.brief-notice #open{width:100%;height:100%;padding:14px 18px;align-items:start;justify-content:start;flex-direction:column;text-align:left}
+#sbdesk26.brief-notice #open span{font-size:12px;color:var(--sub)}
+#sbdesk26.brief-notice #open b{font-size:14px;line-height:1.5;font-weight:500;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+#sbdesk26.brief-notice #dismiss{position:absolute;right:8px;top:6px;font-size:19px}
+
+#sbdesk26 #plan-hint{color:var(--sub);display:block;margin-top:8px}
+#sbdesk26 .idea-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px}
+#sbdesk26 .idea-row span{font-size:12px;color:var(--sub);overflow-wrap:anywhere;max-width:100%}
+#sbdesk26 #briefs .idea-row .convert{background:var(--accentbg);box-shadow:none;font-weight:550}
+
+#sbdesk26 .float #fixed-line{display:flex;gap:7px;align-items:center}
+#sbdesk26 .float #fixed-line input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+
+#sbdesk26 .foot .nowtask{display:block;text-align:left;padding:3px 5px}
+#sbdesk26 #next-step{color:var(--accent);max-width:min(34vw,430px)}
+#sbdesk26 .colhead .day-review{flex:none;color:var(--accent);font-size:12px;padding-inline:8px;margin-left:auto}
+#sbdesk26 .shift-advice{flex:none;background:var(--accentbg);color:var(--blue);height:36px;font-size:13px;border-radius:0}
+#sbdesk26 #workday{width:min(464px,92%)}
+#sbdesk26 .work-actions{justify-content:flex-end;gap:10px}
+#sbdesk26 .work-actions:not(:empty){margin-top:19px}
+#sbdesk26 .work-body textarea{width:100%;font:inherit;color:var(--text);background:var(--rail);border-radius:11px;resize:vertical;outline-color:var(--accent);border:0;box-sizing:border-box;padding:14px}
+#sbdesk26 .metric{display:flex;gap:12px;align-items:baseline;justify-content:space-between;padding:13px 0;border-top:1px solid var(--rule);font-size:13px}
+#sbdesk26 .metric span{color:var(--sub);overflow-wrap:anywhere}
+#sbdesk26 .metric b{font-weight:550;flex:none}

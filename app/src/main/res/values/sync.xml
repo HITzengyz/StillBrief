@@ -13,7 +13,7 @@
     <string name="sync_calendar_keep">已写入的事件会保留在日历里。</string>
     <string name="sync_cloud">电脑与手机</string>
     <string name="sync_pair">导入服务器配对文件</string>
-    <string name="sync_share">所有日期的计划会与这台服务器双向同步。专注联动默认开启，手机会跟随电脑计时。请核对服务器地址。</string>
+    <string name="sync_share">所有日期的计划都会双向同步。手机和电脑默认接力计时，发送摘要到电脑需要单独开启。请核对服务器地址。</string>
     <string name="sync_disconnect">断开服务器</string>
     <string name="sync_keep">两端已保存的计划都会保留。</string>
     <string name="sync_help">已连接的设备可在「设置」里添加设备。首次连接请导入配对文件。</string>
@@ -32,9 +32,9 @@
     <string name="sync_connecting">正在连接…</string>
     <string name="sync_paired">配对成功，正在同步计划</string>
     <string name="sync_cal_help">计划变动时，息间自动更新日历。只想导入一次，可以导出 .ics 文件。</string>
-    <string name="desktop_link">跟随电脑专注</string>
-    <string name="desktop_link_hint">电脑开始、暂停或结束专注时，手机跟着操作。关闭后，当前专注由手机接管。</string>
-    <string name="sync_scope">同步计划和联动计时状态。实际记录、回顾和通知保留在本机。</string>
+    <string name="desktop_link">跨端专注接力</string>
+    <string name="desktop_link_hint">手机和电脑都能开始、暂停和结束。同一段用时只记一次。</string>
+    <string name="sync_scope">日程和接力的专注时段会同步。手动用时、下一步备注和回顾只留在本机。</string>
     <string name="sync_now">立即同步</string>
     <string name="sync_pending">等待同步</string>
     <string name="sync_work">正在同步…</string>
@@ -52,4 +52,7 @@
     <string name="sync_changed">计划已更新，请重新查看</string>
     <string name="sync_no_events">这段时间没有计划</string>
     <string name="sync_ics">一次性导入</string>
+    <string name="desktop_brief">发送摘要到电脑</string>
+    <string name="desktop_brief_hint">新摘要和日程建议会经同步服务发给已配对的电脑，保留 24 小时。原始通知和即时验证码不参与同步。</string>
+    <string name="relay_old_server">请更新同步服务以使用双向接力和电脑摘要。</string>
 </resources>

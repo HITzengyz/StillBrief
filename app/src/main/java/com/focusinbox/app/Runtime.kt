@@ -23,6 +23,7 @@ class FocusApp : Application() {
         }
         // A cold start may be the widget's Start broadcast. Publish its committed state, not an idle frame.
         TimerEngine.restore(this,updateWidgets=wasRunning)
+        if(Settings(this).paired && Store(this).use { it.relayPending()!=null }) pushRelay(this)
     }
 }
 object BatchEngine {
@@ -78,7 +79,7 @@ class BatchWorker(c: Context,p: WorkerParameters) : Worker(c,p) {
                         demand(config.enabled,ErrorCode.CLOUD_DISABLED)
                         Network.analyze(config.ai,candidates)
                     }
-                    db.transition(id,analyzing,if(selected.ids.isEmpty()) "EMPTY" else "READY",selected.message,ids=selected.ids.joinToString(","))
+                    db.saveAnalysis(id,analyzing,selected)
                 } catch(e: Exception) {
                     // No exception body or server response is logged or persisted (it may contain content/secrets).
                     val message=when(e) { is AppFailure -> e.code.encoded(e.number); is RemoteFailure -> e.code.encoded(e.number); else -> ErrorCode.ANALYSIS_FAILED.encoded() }
@@ -96,6 +97,7 @@ class BatchWorker(c: Context,p: WorkerParameters) : Worker(c,p) {
             b=db.get(id)?:return Result.success()
             val manual=inputData.getBoolean("manual",false)
             if(b.state=="READY" && db.claimDelivery(b,manual)) {
+                DesktopBrief.enqueue(applicationContext,b)
                 try {
                     val sent=if(b.instantKey.isNotEmpty()) {
                         CodeDelivery.send(b,s)
@@ -134,10 +136,12 @@ object TimerEngine {
         TimerBackupJob.cancel(c,token)
         WorkManager.getInstance(c).cancelUniqueWork("focus-timer-$token")
     }
-    @Synchronized internal fun desktop(c:Context,command:org.json.JSONObject):String {
+    @Synchronized internal fun desktop(c:Context,command:org.json.JSONObject):String =
+        relay(c,org.json.JSONObject().put("focus",command).put("history",org.json.JSONArray()))
+    @Synchronized internal fun relay(c:Context,snapshot:org.json.JSONObject):String {
         val result=Store(c).use { db ->
             val old=db.timer()
-            val ack=db.applyDesktop(command)
+            val ack=db.applyRelay(snapshot)
             val next=db.timer()
             if(old.token!=next.token) {
                 cancel(c,old.token); schedule(c,next); BatchEngine.resume(c); FocusWidgets.refresh(c)

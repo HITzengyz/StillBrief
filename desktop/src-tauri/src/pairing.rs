@@ -6,7 +6,7 @@ use crate::{
 };
 use serde_json::Value;
 use std::io::Read;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
@@ -47,7 +47,7 @@ async fn connect(app: AppHandle, e: &Engine, source: String) -> Result<()> {
     if !app
         .dialog()
         .message(format!(
-            "连接到 {target}？\n所有日期的计划会双向同步。专注联动开启时，手机会跟随电脑计时。"
+            "连接到 {target}？\n所有日期的计划都会双向同步。开启专注接力后，手机和电脑都能控制同一轮计时。你可以在手机上选择是否发送摘要。"
         ))
         .title("息间")
         .buttons(MessageDialogButtons::OkCancelCustom(
@@ -98,7 +98,7 @@ pub async fn pair(app: AppHandle, state: State<'_, Engine>, source: String) -> R
     r
 }
 #[tauri::command]
-pub async fn unpair(state: State<'_, Engine>) -> Result<()> {
+pub async fn unpair(app: AppHandle, state: State<'_, Engine>) -> Result<()> {
     {
         let mut m = state.lock();
         if m.pairing || m.server.is_none() {
@@ -116,12 +116,20 @@ pub async fn unpair(state: State<'_, Engine>) -> Result<()> {
         }
         m.data = next;
         m.server = None;
+        m.briefs.clear();
+        m.banner = None;
+        m.presented = None;
+        m.relay_tag = None;
         m.tag = None;
         m.cloud = "";
         m.link = "";
         m.deep_link = None;
     }
+    if let Some(window) = app.get_webview_window("brief-notice") {
+        let _ = window.destroy();
+    }
     hide(&state, true);
+    state.wake();
     Ok(())
 }
 pub fn hide(e: &Engine, force: bool) {

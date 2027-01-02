@@ -16,6 +16,7 @@ class LinkedDesktopTest {
         val api=PlanRemote(profile)
         require(api.origin.startsWith("https://127.0.0.1:"))
         val config=Settings(c)
+        require(!config.paired)
         config.planProfile=profile
         try {
             DesktopLink.refresh(c,visible=true,reset=true)

@@ -40,7 +40,8 @@ def validate(payload):
         raise ValueError()
     previous, ids = 0, set()
     for s in slots:
-        if not isinstance(s, dict) or set(s) != {'id', 'from', 'until', 'project', 'title', 'name'}:
+        if (not isinstance(s, dict) or set(s)-{'fixed'} != {'id', 'from', 'until', 'project', 'title', 'name'}
+                or ('fixed' in s and s['fixed'] is not True)):
             raise ValueError()
         for key in ('id', 'project'):
             if not isinstance(s[key], str) or not ID.fullmatch(s[key]) or s[key] in (
@@ -54,6 +55,46 @@ def validate(payload):
         ids.add(s['id'])
         previous = s['until']
     return day, base, slots
+
+
+# V2 focus state is a clock plus completed active intervals. Paused time is never
+# reconstructed from the last poll. Only references to existing plans travel here.
+def validate_clock(payload):
+    clock = payload['clock']
+    fields = {'since', 'spans', 'left', 'mode', 'rounds', 'deadline', 'project', 'slot'}
+    if not isinstance(clock, dict) or set(clock) != fields:
+        raise ValueError()
+    state = payload['state']
+    since, left, spans = clock['since'], clock['left'], clock['spans']
+    if (any(type(clock[k]) is not int or not 0 <= clock[k] < 10**13
+            for k in ('since', 'left', 'rounds', 'deadline')) or
+            clock['mode'] not in ('SINGLE', 'LOOP') or clock['rounds'] > 999 or
+            (clock['mode'] == 'SINGLE' and clock['rounds'] != 1) or
+            not 1 <= left <= 180 * 60_000 or
+            any(not isinstance(clock[k], str) or (clock[k] and not ID.fullmatch(clock[k]))
+                for k in ('project', 'slot')) or
+            (state == 'running') != (since > 0) or
+            payload['edge'] != (since + left if since else 0) or
+            not isinstance(spans, list) or len(spans) > 1024):
+        raise ValueError()
+    previous = spent = 0
+    now = int(time.time()*1000)
+    for span in spans:
+        if (not isinstance(span, list) or len(span) != 2 or any(type(t) is not int for t in span)
+                or not previous <= span[0] < span[1] <= now+300000):
+            raise ValueError()
+        spent += span[1] - span[0]
+        previous = span[1]
+    if spent > 366*86400000 or (since and not previous <= since <= now+300000):
+        raise ValueError()
+
+
+def clock_end(focus):
+    clock = focus['clock']
+    ends = [clock['deadline']]
+    if clock['since'] and clock['rounds']:
+        ends.append(focus['edge'] + (clock['rounds']-1) * focus['minutes'] * 60000)
+    return min((at for at in ends if at), default=0)
 
 
 class PairInvites:
@@ -95,6 +136,30 @@ class PairInvites:
             return 200, {'state': 'expired' if not matches else 'used' if self.used else 'waiting'}
 
 
+def proposals(items, text):
+    # Titles can only repeat a short part of the already shared summary.
+    # Notification IDs, original bodies and sender fields are never accepted.
+    if not isinstance(items, list) or len(items) > 3:
+        raise ValueError()
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {'id', 'title', 'date', 'start', 'end'}:
+            raise ValueError()
+        if any(not isinstance(v, str) for v in item.values()):
+            raise ValueError()
+        key, title, day, start, end = (item[k] for k in ('id', 'title', 'date', 'start', 'end'))
+        if (not key.startswith("msg-") or not ID.fullmatch(key) or key in seen
+                or not title or not valid_name(title, 64) or title not in text
+                or (day and dt.date.fromisoformat(day).isoformat() != day)):
+            raise ValueError()
+        minute = r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
+        if ((start and not re.fullmatch(minute, start)) or
+                (end and (not start or end <= start or (end != '24:00' and not re.fullmatch(minute, end))))):
+            raise ValueError()
+        seen.add(key)
+    return json.dumps(items, sort_keys=True, ensure_ascii=False)
+
+
 class Plans:
     def __init__(self, folder):
         self.invites = PairInvites()
@@ -105,8 +170,11 @@ class Plans:
 
             db.execute("CREATE TABLE IF NOT EXISTS focus(id INTEGER PRIMARY KEY, payload TEXT NOT NULL, seen INTEGER NOT NULL)")
 
+            db.execute("CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, closed INTEGER, payload TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS briefs(id TEXT PRIMARY KEY, stamp INTEGER, body TEXT, suggestions TEXT)")
+
     def focus(self, payload=None, tag=None):
-        # One active desktop per personal server. No task names or notification content.
+        # Legacy desktops renew a short lease. A shared timer can outlive either app.
         with self.changed:
             def read():
                 with closing(sqlite3.connect(self.path)) as db:
@@ -114,7 +182,20 @@ class Plans:
                 if not row:
                     return dict(rev='', session='', state='stopped', ack='')
                 current = json.loads(row[0])
-                if current['state'] != 'stopped' and time.time() - row[1] > 300:
+                if current['state'] == 'stopped' and time.time()-row[1] > 30*86400:
+                    with closing(sqlite3.connect(self.path)) as db, db:
+                        db.execute("DELETE FROM focus WHERE id=1")
+                    return dict(rev='', session='', state='stopped', ack='')
+                if current['state'] != 'stopped' and 'clock' in current:
+                    clock = current['clock']
+                    end = clock_end(current)
+                    if end and end <= int(time.time()*1000):
+                        if 0 < clock['since'] < end:
+                            clock['spans'].append([clock['since'], end])
+                        clock['since'] = 0
+                        current.update(state='stopped', edge=0, closedAt=end, rev=secrets.token_hex(16), ack='')
+                        save(current)
+                elif current['state'] != 'stopped' and time.time() - row[1] > 300:
                     current.update(state='stopped', rev='expired_' + current['rev'], ack='')
                     save(current)
                 return current
@@ -122,6 +203,9 @@ class Plans:
             def save(value):
                 with closing(sqlite3.connect(self.path)) as db, db:
                     db.execute("INSERT OR REPLACE INTO focus VALUES(1,?,?)", (json.dumps(value), int(time.time())))
+                    if 'clock' in value and value['state'] == 'stopped':
+                        db.execute("INSERT OR IGNORE INTO sessions VALUES(?,?,?)",
+                                   (value['session'], int(time.time()*1000), json.dumps(value)))
                 self.changed.notify_all()
 
             current = read()
@@ -134,15 +218,22 @@ class Plans:
                 return 200, current
             if not isinstance(payload, dict) or not isinstance(payload.get('base'), str):
                 raise ValueError()
-            if payload['base'] != current['rev']:
+            modern = 'clock' in payload
+            if modern and all(current.get(k) == payload.get(k) for k in
+                              ('session', 'state', 'minutes', 'edge', 'clock')) and len(payload) == 6:
+                return 200, current
+            fresh = modern and current['state'] == 'stopped' and payload['base'] == '' and (
+                current['session'] != payload.get('session'))
+            if not fresh and payload['base'] != current['rev']:
                 return 409, current
             if set(payload) == {'base', 'ack'} and current['rev'] and payload['ack'] in ('applied', 'busy', 'disabled'):
                 # A phone must not extend the desktop lease.
                 current['ack'] = payload['ack']
                 with closing(sqlite3.connect(self.path)) as db, db:
                     db.execute("UPDATE focus SET payload=? WHERE id=1", (json.dumps(current),))
+                self.changed.notify_all()
                 return 200, current
-            if set(payload) != {'base', 'session', 'state', 'minutes', 'edge'}:
+            if set(payload) - {'clock'} != {'base', 'session', 'state', 'minutes', 'edge'}:
                 raise ValueError()
             session, state = payload['session'], payload['state']
             minutes, edge = payload['minutes'], payload['edge']
@@ -154,6 +245,21 @@ class Plans:
             if current['state'] != 'stopped' and current['session'] != session:
                 return 409, current
             next_state = dict(session=session, state=state, minutes=minutes, edge=edge)
+            if modern:
+                validate_clock(payload)
+                with closing(sqlite3.connect(self.path)) as db:
+                    if db.execute("SELECT 1 FROM sessions WHERE id=?", (session,)).fetchone():
+                        return 409, current
+                clock = payload['clock']
+                if current.get('clock') and current['session'] == session:
+                    spans = current['clock']['spans']
+                    if clock['spans'][:len(spans)] != spans:
+                        raise ValueError()
+                    if state == 'stopped' and current['state'] == 'paused' and clock['spans'] == spans:
+                        next_state['closedAt'] = int(time.time()*1000)
+                next_state['clock'] = clock
+            elif current.get('clock') and current['session'] == session:
+                return 409, current
             if all(current.get(k) == v for k, v in next_state.items()):
                 with closing(sqlite3.connect(self.path)) as db, db:
                     db.execute("UPDATE focus SET seen=? WHERE id=1", (int(time.time()),))
@@ -161,6 +267,61 @@ class Plans:
             next_state.update(rev=secrets.token_hex(16), ack='')
             save(next_state)
             return 200, next_state
+
+    def brief(self, payload):
+        if not isinstance(payload, dict) or set(payload) - {'suggestions'} != {'id', 'at', 'text'}:
+            raise ValueError()
+        key, at, text = payload['id'], payload['at'], payload['text']
+        now = int(time.time()*1000)
+        if (not isinstance(key, str) or not ID.fullmatch(key) or type(at) is not int or
+                at > now+300000 or not isinstance(text, str) or not text.strip() or
+                not valid_name(text.replace('\n', ' '), 1200)):
+            raise ValueError()
+        ideas = proposals(payload.get('suggestions', []), text)
+        if at <= now-86400000:
+            return 200, {'expired': True}
+        with self.changed:
+            with closing(sqlite3.connect(self.path)) as db, db:
+                inserted = db.execute("INSERT OR IGNORE INTO briefs VALUES(?,?,?,?)", (key, at, text, ideas)).rowcount
+                if not inserted and (at, text, ideas) != db.execute(
+                        "SELECT stamp,body,suggestions FROM briefs WHERE id=?", (key,)).fetchone():
+                    return 409, {'error': 'conflict'}
+                db.execute("DELETE FROM briefs WHERE stamp<=?", (now-86400000,))
+            if inserted:
+                self.changed.notify_all()
+        return 200, {'id': key}
+
+    def relay(self, previous=None, briefs=False):
+        def read():
+            focus = self.focus()[1]
+            now = int(time.time()*1000)
+            with closing(sqlite3.connect(self.path)) as db, db:
+                db.execute("DELETE FROM briefs WHERE stamp<=?", (now-86400000,))
+                db.execute("DELETE FROM sessions WHERE closed<=?", (now-30*86400000,))
+                sessions = [json.loads(row[0]) for row in db.execute(
+                    "SELECT payload FROM sessions ORDER BY closed DESC, rowid DESC LIMIT 120")]
+                messages = []
+                if briefs:
+                    for key, stamp, text, ideas in db.execute(
+                            "SELECT id,stamp,body,suggestions FROM briefs ORDER BY stamp DESC, id DESC LIMIT 40"):
+                        item = dict(id=key, at=stamp, text=text)
+                        if ideas != '[]':
+                            item['suggestions'] = json.loads(ideas)
+                        messages.append(item)
+            data = dict(focus=focus, history=sessions)
+            if briefs:
+                data['briefs'] = messages
+            tag = '"' + hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest() + '"'
+            return tag, data
+        with self.changed:
+            tag, data = read()
+            if previous == tag:
+                focus = data['focus']
+                end = clock_end(focus) if focus.get('clock') and focus['state'] != 'stopped' else 0
+                self.changed.wait(min(24, max(.01, end/1000-time.time())) if end else 24)
+                tag, data = read()
+            return tag, None if previous == tag else data
+
 
     def snapshot(self):
         return self.read_since(None)[1]
@@ -228,6 +389,17 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == '/api/pair':
             if self.authorized():
                 self.reply(200, self.server.profile)
+        elif self.path in ('/api/relay', '/api/relay/desktop', '/api/briefs'):
+            if self.authorized():
+                try:
+                    tag, data = self.server.plans.relay(self.headers.get("If-None-Match"), self.path != '/api/relay')
+                    if data is not None and self.path == '/api/briefs':
+                        data = {'briefs': data['briefs']}
+                    self.reply(304 if data is None else 200, b"" if data is None else data, tag=tag)
+                except sqlite3.Error:
+                    self.reply(503, {'error': 'storage'})
+                except (BrokenPipeError, ConnectionResetError):
+                    self.close_connection = True
         elif self.path == '/api/focus':
             if self.authorized():
                 try:
@@ -250,7 +422,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {})
 
     def do_POST(self):
-        if self.path not in ('/api/plans', '/api/focus', '/api/pair', '/api/pair/claim'):
+        if self.path not in ('/api/plans', '/api/focus', '/api/briefs', '/api/pair', '/api/pair/claim'):
             return self.reply(404, {})
         claim = self.path == '/api/pair/claim'
         if not claim and not self.authorized():
@@ -263,6 +435,8 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if self.path == '/api/pair' or claim:
                 result = self.server.plans.invites.handle(payload, self.server.profile, claim)
+            elif self.path == '/api/briefs':
+                result = self.server.plans.brief(payload)
             elif self.path == '/api/focus':
                 if not isinstance(payload, dict):
                     raise ValueError()

@@ -14,6 +14,8 @@ struct Surface: Codable, Equatable {
     let period: Int
     let since: Int64?
     let spent: Int64
+    var leftAtStart: Int64? = nil
+    var expires: Int64? = nil
     let title: String?
     let theme, size: String
 
@@ -52,13 +54,16 @@ struct Surface: Codable, Equatable {
         let following = today ? plans.first { $0.from > minute } : nil
         let duration = Int64(period) * 60_000
         let elapsed = spent + (since.map { max(0, now - $0) } ?? 0)
-        let left = duration - elapsed % duration
+        let delta = since.map { max(0, now - $0) } ?? 0
+        let first = leftAtStart ?? (duration - spent % duration)
+        let raw = delta < first ? first - delta : duration - (delta - first) % duration
+        let left = max(0, min(raw, expires.map { $0 - now } ?? raw))
         let phase = title == nil ? "idle" : since == nil ? "paused" : "running"
         let caption = phase == "idle" ? (current == nil ? "待开始" : "当前计划")
             : phase == "paused" ? "已暂停" : "第 \(elapsed / duration + 1) 轮"
         return Moment(phase: phase, caption: caption, task: title ?? current?.title ?? "自由专注",
                       next: following, finish: date.addingTimeInterval(Double(left) / 1000),
-                      seconds: Int((left + 999) / 1000), fraction: Double(duration - left) / Double(duration))
+                      seconds: Int((left + 999) / 1000), fraction: Double(max(0, duration - left)) / Double(duration))
     }
 }
 

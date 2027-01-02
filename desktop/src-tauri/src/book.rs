@@ -62,6 +62,18 @@ pub fn merge(b: &mut Value, key: &str, remote: Value) -> Result<()> {
         }
     } else {
         *day = json!({"rev":remote["rev"],"slots":remote["slots"]});
+        if let Some(queue) = b["queue"].as_array_mut() {
+            queue.retain(|t| {
+                !t["id"].as_str().is_some_and(|id| {
+                    id.starts_with("msg-")
+                        && remote["slots"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|s| s["id"] == id)
+                })
+            });
+        }
     }
     Ok(())
 }
@@ -74,6 +86,12 @@ pub fn change_server(b: &mut Value, url: Option<&str>) {
     days.retain(|_, d| d["slots"].as_array().is_some_and(|s| !s.is_empty()));
     for d in days.values_mut() {
         *d = json!({"slots":d["slots"],"dirty":true});
+    }
+    for key in ["relay_seen", "brief_read", "brief_hidden", "brief_notified"] {
+        b.as_object_mut().unwrap().remove(key);
+    }
+    if b["timer"].is_object() {
+        b["timer"].as_object_mut().unwrap().remove("base");
     }
     b["server"] = json!(url);
     b["outbox"] = json!([]);
@@ -109,6 +127,10 @@ pub struct Edit {
     desktop_widget: Option<String>,
     period: Option<u16>,
     link: Option<bool>,
+    receive_briefs: Option<bool>,
+    brief_banner: Option<bool>,
+    brief_read: Option<Vec<String>>,
+    notes: Option<BTreeMap<String, String>>,
 }
 impl Edit {
     pub fn apply(self, b: &mut Value, paired: bool) -> Result<()> {
@@ -130,6 +152,20 @@ impl Edit {
             *day = local;
         }
         for (key, change) in self.logs {
+            let active = &b["timer"]["session"];
+            if active.is_string() {
+                let parts = |rows: &Value| {
+                    rows.as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|row| row["session"] == *active)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                };
+                if parts(&change["before"]) != parts(&change["slots"]) {
+                    return Err("本次专注结束后可以调整这段记录");
+                }
+            }
             let logs = &mut b["logs"][&key];
             if !same_logs(logs, &change["before"]) || !change["slots"].is_array() {
                 return Err("实际记录已更新，请重新编辑");
@@ -157,10 +193,33 @@ impl Edit {
             }
             b["period"] = json!(p)
         }
+        if let Some(on) = self.receive_briefs {
+            b["receive_briefs"] = json!(on);
+        }
+        if let Some(on) = self.brief_banner {
+            b["brief_banner"] = json!(on);
+        }
+        if let Some(notes) = self.notes {
+            if notes.values().any(|v| v.chars().count() > 280) {
+                return Err("备注最长 280 字");
+            }
+            b["notes"] = json!(notes);
+        }
+        if let Some(ids) = self.brief_read {
+            if ids.len() > 80 || ids.iter().any(|i| i.len() > 80) {
+                return Err("摘要标记格式有误");
+            }
+            b["brief_read"] = json!(ids);
+        }
         if let Some(link) = self.link {
             b["link"] = json!(link);
-            if paired {
-                enqueue(b, !link)
+            if !link {
+                b["outbox"] = json!([]);
+                if let Some(t) = b["timer"].as_object_mut() {
+                    t.remove("base");
+                }
+            } else if paired && b["timer"]["base"].is_null() {
+                enqueue(b, false)
             }
         }
         Ok(())
@@ -192,7 +251,15 @@ pub fn command(t: &Value, stop: bool) -> Value {
     } else {
         0
     };
-    json!({"session":t["session"],"minutes":t["minutes"],"state":state,"edge":edge})
+    let mut cmd = json!({"session":t["session"],"minutes":t["minutes"],"state":state,"edge":edge});
+    if t["clock"].is_object() {
+        cmd["clock"] = t["clock"].clone();
+        cmd["base"] = json!(t["base"].as_str().unwrap_or(""));
+        if let Some(s) = since.filter(|_| !stop) {
+            cmd["edge"] = json!(s + t["clock"]["left"].as_i64().unwrap());
+        }
+    }
+    cmd
 }
 fn enqueue(b: &mut Value, stop: bool) {
     if b["timer"].is_null() {
@@ -218,8 +285,7 @@ pub fn tray(b: &Value, now: i64) -> (String, String, &'static str) {
     if t.is_null() {
         return (String::new(), String::new(), "idle");
     }
-    let period = t["minutes"].as_i64().unwrap() * 60000;
-    let secs = (period - active(t, now) % period + 999) / 1000;
+    let secs = (crate::relay::left(t, now) + 999) / 1000;
     (
         t["title"].as_str().unwrap_or_default().to_owned(),
         format!("{:02}:{:02}", secs / 60, secs % 60),
@@ -230,6 +296,33 @@ pub fn tray(b: &Value, now: i64) -> (String, String, &'static str) {
         },
     )
 }
+pub fn record(b: &mut Value, t: &Value, since: i64, now: i64) {
+    for day in ((since + OFFSET) / DAY)..=((now + OFFSET) / DAY) {
+        let start = day * DAY - OFFSET;
+        let from = (since - start).max(0) as f64 / 60000.;
+        let until = (now - start).min(DAY) as f64 / 60000.;
+        if until <= from {
+            continue;
+        }
+        let list = &mut b["logs"][date(day)];
+        if list.is_null() {
+            *list = json!([])
+        }
+        let list = list.as_array_mut().unwrap();
+        if let Some(last) = list
+            .iter_mut()
+            .find(|s| s["session"] == t["session"] && s["until"].as_f64() == Some(from))
+        {
+            last["until"] = json!(until);
+        } else {
+            let id = format!(
+                "{}-{since}-{day}",
+                t["session"].as_str().unwrap_or_default()
+            );
+            list.push(json!({"from":from,"until":until,"id":id,"session":t["session"],"project":t["project"],"name":t["name"],"title":t["title"]}));
+        }
+    }
+}
 pub fn timer(
     b: &mut Value,
     action: &str,
@@ -238,7 +331,9 @@ pub fn timer(
     paired: bool,
 ) -> Result<()> {
     let mut t = b["timer"].take();
-    let stop = action == "stop";
+    let deadline = crate::relay::deadline(&t);
+    let stop = action == "stop" || deadline.is_some_and(|d| d <= now);
+    let now = deadline.map_or(now, |d| d.min(now));
     if t.is_null() {
         if stop {
             return Ok(());
@@ -261,38 +356,19 @@ pub fn timer(
             .filter(|v| !v.is_empty())
             .or_else(|| slot["name"].as_str())
             .ok_or("计划缺少标题")?;
-        t = json!({"title":title,"name":slot["name"],"project":slot["project"],"spent":0,"minutes":b["period"],"since":now,"session":Uuid::new_v4().to_string()});
+        t = json!({"title":title,"name":slot["name"],"project":slot["project"],"spent":0,"minutes":b["period"],"since":now,"session":Uuid::new_v4().to_string(),
+        "clock":crate::relay::new_clock(b["period"].as_i64().unwrap(),now,&slot["project"],&slot["id"])});
     } else if action == "start" {
         return Err("正在专注");
     } else if let Some(since) = t["since"].as_i64() {
-        for day in ((since + OFFSET) / DAY)..=((now + OFFSET) / DAY) {
-            let start = day * DAY - OFFSET;
-            let from = (since - start).max(0) as f64 / 60000.;
-            let until = (now - start).min(DAY) as f64 / 60000.;
-            if until <= from {
-                continue;
-            }
-            let list = &mut b["logs"][date(day)];
-            if list.is_null() {
-                *list = json!([])
-            }
-            let list = list.as_array_mut().unwrap();
-            if let Some(last) = list
-                .iter_mut()
-                .find(|s| s["session"] == t["session"] && s["until"].as_f64() == Some(from))
-            {
-                last["until"] = json!(until);
-            } else {
-                let id = format!(
-                    "{}-{since}-{day}",
-                    t["session"].as_str().unwrap_or_default()
-                );
-                list.push(json!({"from":from,"until":until,"id":id,"session":t["session"],"project":t["project"],"name":t["name"],"title":t["title"]}));
-            }
-        }
+        record(b, &t, since, now);
+        crate::relay::pause(&mut t, since, now);
         t["spent"] = json!(active(&t, now));
         t["since"] = Value::Null;
     } else if !stop {
+        if t["clock"].is_object() {
+            t["clock"]["since"] = json!(now);
+        }
         t["since"] = json!(now)
     }
     b["timer"] = t;

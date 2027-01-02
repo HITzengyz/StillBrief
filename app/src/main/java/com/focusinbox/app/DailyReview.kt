@@ -5,7 +5,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-internal data class DailyReview(val date: LocalDate,val hours: LongArray,val rounds: Long,val collected: Long,val delivered: Long) {
+internal data class DailyReview(val date: LocalDate,val hours: LongArray,val rounds: Long,val collected: Long,val delivered: Long,
+    val selected:Long=0,val longest:Stretch?=null) {
     val focused get()=hours.sum()
 }
 
@@ -59,10 +60,12 @@ internal fun Store.dailyReview(date: LocalDate,now: Long=System.currentTimeMilli
     val db=readableDatabase
     val args=arrayOf(start.toString(),end.toString())
     val openEnd=timer().let { if(it.state=="RUNNING") minOf(until,it.end) else until }
+    var longest:Stretch?=null
     db.rawQuery("SELECT startAt,endAt FROM focus_spans WHERE (endAt=0 OR endAt>?) AND startAt<?",args).use { spans ->
         while(spans.moveToNext()) {
             var cursor=maxOf(spans.getLong(0),start)
             val to=minOf(spans.getLong(1).takeIf { it>0 } ?: openEnd,until)
+            if(to-cursor>(longest?.let { it.end-it.start } ?: 0L)) longest=Stretch(cursor,to)
             while(cursor<to) {
                 val local=Instant.ofEpochMilli(cursor).atZone(zone)
                 val next=local.withMinute(0).withSecond(0).withNano(0).plusHours(1).toInstant().toEpochMilli()
@@ -87,5 +90,7 @@ internal fun Store.dailyReview(date: LocalDate,now: Long=System.currentTimeMilli
     // Standalone verification codes have no focus round.
     val collected=count("SELECT COUNT(*) FROM notices WHERE roundId>0 AND at>=? AND at<?")
     val delivered=count("SELECT COUNT(*) FROM batches WHERE roundId>0 AND state='DONE' AND deliveredAt>=? AND deliveredAt<?")
-    DailyReview(date,hours,rounds,collected,delivered)
+    val selected=count("""SELECT COUNT(*) FROM notices n JOIN batches b ON n.batch=b.id
+        WHERE n.roundId>0 AND n.at>=? AND n.at<? AND instr(','||b.ids||',',','||n.id||',')>0""")
+    DailyReview(date,hours,rounds,collected,delivered,selected,longest)
 }

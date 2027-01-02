@@ -104,6 +104,99 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(200, code)
             self.assertEqual((code, state), pending.result(timeout=3))
 
+    def test_phone_start_desktop_pause_and_stale_writes(self):
+        import time
+        start = int(time.time() * 1000)-35000
+        clock = dict(since=start, spans=[], left=900000, rounds=1, mode='SINGLE',
+                     deadline=0, project='go', slot='s1')
+        cmd = dict(base='', session='phone1', minutes=15, state='running', edge=start+900000, clock=clock)
+        send = lambda c: self.call(c, path='/api/focus')
+        status, first = send(cmd)
+        self.assertEqual(200, status)
+        self.assertEqual((200, first), send(cmd))
+        self.assertEqual(409, send(dict(cmd, session='second'))[0])
+        pause = dict(cmd, base=first['rev'], state='paused', edge=0,
+                     clock=dict(clock, since=0, left=875000, spans=[[start,start+25000]]))
+        status, paused = send(pause)
+        self.assertEqual(200, status)
+        self.assertEqual(409, send(cmd)[0])
+        for invalid in (dict(clock, spans=[[start,start+20000],[start+10000,start+21000]]),
+                        dict(clock, mode='replay'),dict(clock, title='private'),dict(clock, left=True),
+                        dict(clock, mode='LOOP', rounds=1000), dict(clock, spans=[]),
+                        dict(clock, spans=[[1, 367*86400000]])):
+            self.assertEqual(400, send(dict(cmd, base=paused['rev'],clock=invalid))[0])
+        resume = dict(cmd,base=paused['rev'],edge=start+905000,clock=dict(
+            pause['clock'],since=start+30000))
+        status, running = send(resume)
+        self.assertEqual(200, status)
+        self.assertEqual(409, send(dict(pause, state='stopped'))[0])
+        stop = dict(pause,base=running['rev'],state='stopped',clock=dict(
+            pause['clock'],spans=[[start,start+25000],[start+30000,start+35000]]))
+        status, done = send(stop)
+        self.assertEqual(200,status)
+        self.assertEqual((200,done),send(stop))
+        self.assertEqual(409,send(dict(cmd,base=done['rev']))[0])
+        self.assertEqual(200,send(dict(cmd,session='new'))[0])
+        self.assertEqual(409,send(stop)[0])
+        self.assertEqual([done],self.call(path='/api/relay')[1]['history'])
+
+    def test_shared_clock_deadline_and_restart(self):
+        import time
+        from unittest.mock import patch
+        now = int(time.time()*1000)
+        clock = dict(since=now, spans=[], left=60000, rounds=2, mode='LOOP',
+                     deadline=now+100000, project='',slot='')
+        cmd = dict(base='', session='auto', state='running', minutes=1, edge=now+60000, clock=clock)
+        self.assertEqual(200,self.db.focus(cmd)[0])
+        with patch('server.time.time',return_value=now/1000+500):
+            restarted = Plans(self.db.path.parent)
+            tag, snap = restarted.relay()
+            self.assertEqual('stopped',snap['focus']['state'])
+            self.assertEqual([[now,now+100000]],snap['history'][0]['clock']['spans'])
+            self.assertEqual(now+100000, snap['history'][0]['closedAt'])
+            self.assertEqual(tag,restarted.relay()[0])
+
+    def test_fixed_appointments_survive_sync(self):
+        day=dict(self.row,slots=[dict(self.slot,fixed=True)])
+        self.assertEqual(200,self.call(day)[0])
+        self.assertTrue(self.db.snapshot()['days'][day['date']]['slots'][0]['fixed'])
+        self.assertEqual(400,self.call(dict(day,slots=[dict(self.slot,fixed="yes")]))[0])
+
+    def test_suggested_slots_are_optional_and_never_create_plans(self):
+        import time
+        idea = dict(id='msg-meeting', title='组会', date='2027-01-01', start='15:00', end='')
+        body = dict(id='demo', at=int(time.time()*1000), text='明天 15:00 组会，带上实验结果')
+        for bad in [dict(idea, source=1), dict(idea, title='not shared'), dict(idea, start='27:00'),
+                    dict(idea, end='14:00'), dict(idea, date='2027-02-29'), dict(idea,id='s1')]:
+            self.assertEqual(400, self.call(dict(body, suggestions=[bad]), path='/api/briefs')[0])
+        body.update(suggestions=[idea])
+        self.assertEqual(200,self.call(body,path='/api/briefs')[0])
+        self.assertEqual([body],self.call(path='/api/relay/desktop')[1]['briefs'])
+        self.assertEqual({'days':{}},self.db.snapshot())
+
+    def test_summary_privacy_expiration_and_retry(self):
+        import time
+        from unittest.mock import patch
+        now = int(time.time()*1000)
+        body = dict(id='batch1',at=now,text='明天 15:00 组会\n准备材料')
+        for path in ('/api/briefs','/api/relay/desktop','/api/relay'):
+            self.assertEqual(401,self.call(path=path,auth=False)[0])
+        self.assertEqual(401,self.call(body,False,'/api/briefs')[0])
+        send = lambda b:self.call(b, path='/api/briefs')
+        for bad in (dict(body,text=' '),dict(body,text='a'*1201),dict(body,raw='private'),dict(body,at=True)):
+            self.assertEqual(400,send(bad)[0])
+        self.assertEqual((200,{'id':'batch1'}),send(body))
+        self.assertEqual((200,{'id':'batch1'}),send(body))
+        self.assertEqual(409,send(dict(body,text='不要覆盖'))[0])
+        self.assertEqual({'briefs':[body]},self.call(path='/api/briefs')[1])
+        self.assertNotIn('briefs',self.call(path='/api/relay')[1])
+        self.assertEqual([body],self.call(path='/api/relay/desktop')[1]['briefs'])
+        self.assertEqual({'days':{}},self.db.snapshot())
+        with patch('server.time.time',return_value=now/1000+86401):
+            self.assertEqual([],self.call(path='/api/briefs')[1]['briefs'])
+            self.assertEqual((200,{'expired':True}),send(body))
+
+
     def test_scope(self):
         for route in ('/api/pair', '/api/plans'):
             self.assertEqual(401, self.call(auth=False, path=route)[0])

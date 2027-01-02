@@ -30,7 +30,7 @@ internal data class Project(val id: String, val name: String, val kind: String, 
     }
 }
 
-internal data class Slot(val project:String,val from:Int,val until:Int,val title:String="",val id:String=newId()) {
+internal data class Slot(val project:String,val from:Int,val until:Int,val title:String="",val id:String=newId(),val fixed:Boolean=false) {
     val minutes get()=until-from
     fun contains(minute:Int)=minute in from until until
 }

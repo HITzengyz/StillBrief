@@ -73,7 +73,7 @@ internal class PlanRemote(profile:String) {
         try {
             factory?.let { http.sslSocketFactory=it }
             http.instanceFollowRedirects=false
-            http.connectTimeout=6000; http.readTimeout=if(route=="focus" && tag!=null) 34000 else 10000
+            http.connectTimeout=6000; http.readTimeout=if((route=="focus" || route=="relay") && tag!=null) 34000 else 10000
             http.setRequestProperty("Authorization","Bearer "+token)
             if(tag!=null) http.setRequestProperty("If-None-Match",tag)
             if(body!=null) {
@@ -83,12 +83,15 @@ internal class PlanRemote(profile:String) {
             }
             val status=http.responseCode
             if(status==304 && tag!=null) return status to JSONObject()
-            if(route=="plans" && body==null) snapshotTag=http.getHeaderField("ETag")
+            if(body==null) snapshotTag=http.getHeaderField("ETag")
             val stream=when {
                 status==200 -> http.inputStream
                 status==409 && body!=null -> http.errorStream ?: throw IOException()
                 status==401 || status==403 -> throw InvalidPair()
                 route=="pair" && (status==400 || status==404) -> throw UpdateSyncServer()
+                route=="relay" && status==404 -> throw UpdateSyncServer()
+                route=="briefs" && status in setOf(400,404) -> throw UpdateSyncServer()
+                route=="focus" && status==400 && body?.has("clock")==true -> throw UpdateSyncServer()
                 else -> throw IOException("HTTP "+status)
             }
             return status to JSONObject(stream.limitedText(8*1024*1024))
@@ -103,6 +106,11 @@ internal class PlanRemote(profile:String) {
         val (status,data)=request(tag=previous?.let { "\""+it+"\"" },route="focus")
         return if(status==304) null else data
     }
+    fun relay(tag:String?):Pair<String?,JSONObject?> {
+        val (status,data)=request(tag=tag,route="relay")
+        return if(status==304) tag to null else snapshotTag to data
+    }
+    fun brief(payload:JSONObject)=request(body=payload,route="briefs")
     fun publishFocus(payload:JSONObject)=request(body=payload,route="focus")
 
     fun download()=checkNotNull(changes(null))

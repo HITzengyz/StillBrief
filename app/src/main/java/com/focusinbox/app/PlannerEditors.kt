@@ -31,10 +31,18 @@ internal fun MainActivity.finishOptions(p: Project,log: TaskLog) {
     val actions=buildList {
         if(p.kind=="work") add(R.string.task_done to TaskAction.DONE)
         add(R.string.task_stop to TaskAction.STOP)
+        add(R.string.work_finish to TaskAction.STOP)
         add(R.string.task_discard to TaskAction.DISCARD)
     }
     alert().setTitle(p.title(this)).setItems(actions.map { tr(it.first) }.toTypedArray()) { _,i ->
         val a=actions[i].second
+        if(actions[i].first==R.string.work_finish) {
+            if(TimerEngine.task(this,TaskAction.STOP,p.id,log.id)) {
+                show(TODAY_PAGE)
+                editWorkNote(workKey(p.id,log.label)) { show(TODAY_PAGE) }
+            } else toast(tr(R.string.task_stale))
+            return@setItems
+        }
         if(a==TaskAction.DISCARD) alert().setTitle(tr(R.string.task_discard)+"?")
             .setPositiveButton(tr(R.string.confirm)) { _,_ -> taskAction(a,p.id,log.id) }
             .setNegativeButton(tr(R.string.cancel),null).show()

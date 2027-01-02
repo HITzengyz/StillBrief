@@ -6,11 +6,15 @@ Optional sync sends scheduled blocks for all dates, including project names, tit
 
 The app requests camera access only when scanning a pairing code. Frames are decoded locally and are never saved or uploaded. Copying a link puts the server address, one-time code and optional certificate fingerprint on your clipboard. Pairing reads the clipboard only when you select Paste pairing link. After you confirm the address, the new device exchanges the code for credentials with your server. The QR code and link share one invitation valid for 10 minutes.
 
-Desktop focus linking is on by default after pairing. The server stores a session identifier, timer state, interval, time reference, last contact and acknowledgement. You can disable linking in Settings. Desktop time logs and unscheduled tasks stay local. The desktop app uses system encryption for its pairing credentials.
+**Focus handoff** is on by default after pairing. Your server stores the current session, project and slot identifiers, timer status, interval, time boundaries and acknowledgements. Each device builds its own time log from the shared intervals. It can retrieve the 120 most recent sessions closed in the last 30 days. You can turn handoff off in Settings. Desktop credentials use system encryption.
+
+**Send summaries to desktop** is off by default on Android. If enabled, your server receives new summaries, timestamps and optional scheduling suggestions. Anyone with the pairing credentials can read them. A summary can include names, phone numbers or meeting details. This channel excludes raw notification fields, instant forwards and urgent alerts. StillBrief skips a summary if it detects a verification code in the summary or in any notification selected for it. Desktop clients retrieve up to 40 summaries from the past 24 hours. The server clears expired records on access. The desktop holds summary text in memory and saves read and alert markers locally. Turning off sharing on Android stops new uploads. Existing summaries expire on their original schedule.
+
+Saving an item for later keeps it on that device. Once you confirm a plan, its title and times follow your schedule sync and calendar settings.
 
 Calendar access lets StillBrief list writable calendars and update its own events. Event titles and times may be shared by the calendar account you select. Disconnecting leaves existing events in place. An .ics export is a separate copy.
 
-Time logs, reviews, priorities, baseline plans, budgets, templates and auto-start settings are outside the sync scope. Manual JSON and CSV exports exclude API keys and notification text.
+Manual time logs, unscheduled tasks, next-step notes, reviews, priorities, baseline plans, budgets, templates and auto-start settings stay local. Manual JSON and CSV exports exclude API keys and notification text.
 
 Here is where your data goes when using the app:
 

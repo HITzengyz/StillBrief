@@ -59,6 +59,13 @@ internal fun MainActivity.agendaPage(date:LocalDate,b:TimeBook,d:TaskDay,rev:Lon
         setCompoundDrawablesRelativeWithIntrinsicBounds(UiSymbols.drawable(context,"edit",accent,16),null,null,null)
         compoundDrawablePadding=dp(7); ripple(this); setOnClickListener { dayNotes(date,d) }
     }
+    if(current && !original) d.shiftAfterOverrun(date,now)?.let { shift ->
+        quietAction(tr(R.string.shift_preview,shift.delay),ledger) { previewShift(date,d,shift) }.id=R.id.shift_preview
+    }
+    val ideas=Store(this).use { it.pendingIdeas() }
+    if(ideas.isNotEmpty()) quietAction(tr(R.string.idea_count,ideas.size),ledger) {
+        pendingPlans(ideas)
+    }.id=R.id.idea_queue
     val canvas=AgendaTimeline(this,date,b,d,original)
     if(original) planButton(tr(R.string.ag_return),note) { planner.original=false; show(TODAY_PAGE) }
     else if(current) planButton(tr(R.string.ag_now),note) { canvas.jump() }.apply { contentDescription=tr(R.string.ag_jump) }
@@ -84,6 +91,7 @@ internal fun MainActivity.agendaPage(date:LocalDate,b:TimeBook,d:TaskDay,rev:Lon
             planButton(tr(R.string.task_finish),bar) { finishOptions(live,active) }
         }
     }
+    if(current) Store(this).use { it.value("latestTaskNote") }?.let { workNote(ledger,it,TODAY_PAGE) }
     divider(ledger,0)
     val totals=row(ledger)
     fun heading(text:String)=label(text,13f,true,totals).apply { gravity=Gravity.CENTER; share(); short() }
@@ -107,7 +115,7 @@ internal fun MainActivity.agendaPage(date:LocalDate,b:TimeBook,d:TaskDay,rev:Lon
         val records=group()
         for(s in slots) {
             val line=settingLine(records)
-            label(s.display(this,b),14f,true,line).apply { short(); share() }
+            label(s.display(this,b)+(if(s.fixed) " · "+tr(R.string.shift_anchor) else ""),14f,true,line).apply { short(); share() }
             label(s.range(),13f,parent=line).setTextColor(accent)
             if(!original) { ripple(line); line.setOnClickListener { slotActions(date,b,d,s) } }
         }

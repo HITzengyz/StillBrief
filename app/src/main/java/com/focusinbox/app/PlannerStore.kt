@@ -116,12 +116,13 @@ internal fun Store.taskCommand(action: TaskAction,project: String,expected: Stri
             if(taskOwned()) { set(OWNER,null); stopFocus(now) }
         }
         val next=TaskLog(project,now,label=label)
+        rememberTask(next)
         val today=if(current!=null && dayOf(current.start)==key) book(key).day(key) else d
         putDay(key,today.freeze().copy(logs=today.logs+next))
         val period=taskMinutes(project) ?: minutes
         if(linked && period>0 && timer().state=="IDLE") {
-            startFocus(period,FocusMode.LOOP,now)
             set(OWNER,next.id)
+            startFocus(period,FocusMode.LOOP,now)
         }
     } else {
         if(current==null || current.project!=project ||
@@ -130,6 +131,9 @@ internal fun Store.taskCommand(action: TaskAction,project: String,expected: Stri
             (action==TaskAction.DONE && b.project(project)?.kind!="work")) return@transaction false
         updateTask(b,current,action,now)
         if(value(OWNER)==current.id) {
+            // A later copy of this completed session must not undo a local discard.
+            if(action==TaskAction.DISCARD && relayCurrent()?.optString("session")==current.id)
+                set("relaySeen/"+current.id,now.toString())
             set(OWNER,null)
             when(action) {
                 TaskAction.PAUSE -> { pauseFocus(now); set(OWNER,current.id) }

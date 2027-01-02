@@ -5,6 +5,7 @@ import os
 import sys
 import socket
 import shutil
+import time
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
@@ -21,6 +22,9 @@ with TemporaryDirectory() as tmp:
         file.write_text(text.replace(old, new, 1))
 
     edit(tmp/"app/index.html", "</head>", '<script src="./window.js" defer></script></head>')
+    edit(tmp/"app/brief.js", "document.querySelector('b').textContent=brief.text", """
+    document.querySelector('b').textContent=brief.text
+    if(brief.text.includes('组会'))setTimeout(()=>document.getElementById('open').click(),250)""")
     edit(src/"tauri.conf.json", "com.focusinbox.stillbrief", "com.focusinbox.stillbrief.test")
     edit(src/"Cargo.toml",'name = "StillBrief"', 'name = "StillBriefTest"')
     edit(src/"Cargo.toml",'default-run = "StillBrief"', 'default-run = "StillBriefTest"')
@@ -55,6 +59,15 @@ fn main() {""")
                            "--data",tmp,"--port",port],stdout=subprocess.PIPE) as service:
         try:
             assert b"StillBrief ready" in service.stdout.readline()
+            sys.path.insert(0,str(root.parent/"sync-server"))
+            from server import Plans
+            item=dict(id="demo-1",at=int(time.time()*1000),text="明天下午三点开组会，带上实验记录。<b>示例</b>")
+            import datetime
+            next_day = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date()+datetime.timedelta(days=1)
+            item["suggestions"]=[
+                dict(id="msg-meeting", title="组会", date=next_day.isoformat(), start="15:00", end=""),
+                dict(id="msg-prep", title="带上实验记录", date="", start="", end="")]
+            assert Plans(tmp).brief(item)[0]==200
             subprocess.run([binary],env=env,timeout=35,check=True)
         finally:
             service.terminate()

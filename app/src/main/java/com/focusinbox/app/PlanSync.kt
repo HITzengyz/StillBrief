@@ -47,6 +47,7 @@ internal fun Store.acceptPlan(k:LocalDate,expected:List<Slot>,remote:RemotePlan)
         set("plan/goals",TimeBookJson.goals(all,newId()).toString())
     }
     check(replacePlan(k,expected,remote.slots))
+    remote.slots.filter { it.id.startsWith("msg-") }.forEach { set("idea/"+it.id,null) }
     true
 }
 
@@ -75,6 +76,8 @@ internal object PlanSync {
     @Synchronized fun pair(c:Context,profile:String,origin:String) {
         val versions=c.remotePrefs()
         if(versions.getString("origin",null)!=origin && !versions.edit().clear().putString("origin",origin).commit()) throw IOException()
+        DesktopBrief.enable(c,false)
+        c.planPrefs().edit().remove("oldServer").apply()
         Settings(c).planProfile=profile
         DesktopLink.refresh(c,reset=true)
         c.planPrefs().edit().remove("cloudTime").remove("cloudError").apply()

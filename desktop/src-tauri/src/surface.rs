@@ -1,4 +1,5 @@
 //! Platform chrome and widgets have no separate copy of the session or sync credentials.
+#[cfg(any(test, target_os = "macos"))]
 use crate::book;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, WebviewWindow};
@@ -7,7 +8,7 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 fn progress(data: &Value, now: i64) -> Option<(u64, bool)> {
     let timer = &data["timer"];
     let span = timer["minutes"].as_i64()? * 60_000;
-    let done = book::active(timer, now).rem_euclid(span);
+    let done = (span - crate::relay::left(timer, now)).max(0);
     Some(((100 * done / span) as u64, timer["since"].is_null()))
 }
 
@@ -37,6 +38,7 @@ fn card(data: &Value, now: i64) -> Value {
     json!({
         "start":start,"plans":plans,"period":timer["minutes"].as_u64().or_else(||data["period"].as_u64()).unwrap_or(35),
         "since":timer["since"],"spent":timer["spent"].as_i64().unwrap_or(0),
+        "leftAtStart":timer["clock"]["left"],"expires":crate::relay::deadline(timer),
         "title":timer["title"],"theme":data["theme"].as_str().unwrap_or("auto"),
         "size":data["desktop_widget"].as_str().unwrap_or("off")
     })

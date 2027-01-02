@@ -57,6 +57,25 @@ internal fun MainActivity.reviewPage() {
     }
     step(1,date<today)
     val panel=reviewCard(summary)
+    val ledger=Store(this).use { db -> db.book(date.minusDays(6)).days+db.book(date).days }
+    val d=ledger[date]
+    val now=System.currentTimeMillis()
+    val trend=estimateOverruns((0L..6L).mapNotNull { ledger[date.minusDays(it)] },now)
+    if((d!=null && (d.slots.isNotEmpty() || d.logs.isNotEmpty())) || trend!=null || summary.focused>0 || summary.collected>0) {
+        val comparison=card().apply { id=R.id.review_schedule }
+        if(d!=null && (d.logs.isNotEmpty() || d.slots.isNotEmpty())) {
+            val planned=(d.baseline ?: d.slots).sumOf { it.minutes }*60L
+            label(tr(R.string.recap_time,plannerDuration(planned),plannerDuration(d.logs.sumOf { it.elapsed(now) })),
+                15f,true,comparison)
+        }
+        summary.longest?.let {
+            val time=DateTimeFormatter.ofPattern("HH:mm",locale).withZone(java.time.ZoneId.systemDefault())
+            label(tr(R.string.recap_stretch,time.format(java.time.Instant.ofEpochMilli(it.start)),
+                time.format(java.time.Instant.ofEpochMilli(it.end))),14f,parent=comparison)
+        }
+        if(summary.collected>0) label(tr(R.string.recap_kept,summary.collected,summary.selected),14f,parent=comparison)
+        trend?.let { label(tr(R.string.recap_extra,it.title,it.days,plannerDuration(it.extraSeconds)),14f,parent=comparison) }
+    }
     if(summary.focused==0L && summary.collected==0L && summary.delivered==0L && summary.rounds==0L) {
         label(tr(R.string.review_empty),14f).apply { gravity=Gravity.CENTER; setTextColor(palette.secondary); setPadding(0,dp(16),0,0) }
     } else button(tr(R.string.review_share),primary=true) { shareReview(panel) }.apply {

@@ -6,12 +6,15 @@
    for(let i=0;i<100;i++){if(ok())return;await wait(50)}
    throw Error(what)
  }
- const check=(ok,name)=>{if(!ok)throw Error(name)}
+ let lastError=''
+ window.addEventListener('error',e=>{lastError=e.message+' '+e.lineno})
+ const check=(ok,name)=>{if(!ok)throw Error(name+' '+lastError)}
  const click=key=>q('[data-do='+key+']').click()
  try{
    await until('load',()=>document.querySelector('.lane'))
    const initial=await call('load')
    if(initial.view?.week||week){
+     check(q('#next-step').textContent.includes('继续读第三章'),'restored note')
      check(week&&prefs.timer?.since!=null&&prefs.queue.length===1,'reopen')
      check(fields.subject.value==='草稿'&&!form.hidden,'draft')
      if(initial.platform==='macos')check(prefs.desktop_widget==='medium','restore desktop card')
@@ -22,6 +25,43 @@
      await call('result',{message:'ok'})
      return
    }
+   await until('open from summary banner',()=>inbox.open&&q('.brief-list article'))
+   check(q('.brief-list .body').textContent.includes('<b>示例</b>')&&!q('.brief-list b'),'render plain text')
+   check(q('.inbox').classList.contains('unread'),'unread')
+   click('read-all')
+   await writes
+   check(!q('.inbox').classList.contains('unread'),'mark read')
+   q('#briefs .convert').click()
+   check(fields.subject.value==='组会'&&fields.ondate.value===Book.date(today()+1),'proposal')
+   check(fields.begin.value==='15:00'&&fields.finish.value==='15:30','time')
+   check(fields.fixed.checked,'appointment protected')
+   click('close')
+   check(list(today()+1,0).length===0,'cancel has no side effects')
+   click('briefs')
+   q('#briefs .convert').click()
+   fields.subject.value='组会 · 第三会议室'
+   click('save')
+   await writes
+   check(day===today()+1&&list(day,0)[0]?.title==='组会 · 第三会议室','reviewed meeting')
+   click('briefs')
+   check(q('#briefs .convert').textContent==='查看日程','prevent duplicates')
+   q('#briefs .later').click()
+   check(draft?.idea==='msg-prep'&&draft.type===2&&fields.subject.value==='带上实验记录','task draft '+JSON.stringify(draft))
+   check(form.checkValidity(),'invalid task field '+form.querySelector(':invalid')?.name)
+   click('save');await writes
+   check(prefs.queue.find(t=>t.id==='msg-prep')?.title==='带上实验记录','saved task '+JSON.stringify([prefs.queue,draft,q('.err').textContent]))
+   click('briefs')
+   q('#briefs .idea-row:last-child .convert').click()
+   fields.ondate.value=Book.date(today()+1)
+   fields.begin.value='15:15';fields.finish.value='16:00'
+   click('save')
+   check(q('.err').textContent==='这段时间已有安排'&&list(day,0).length===1,'avoid overlap')
+   fields.begin.value='14:30';fields.finish.value='15:00'
+   click('save');await writes
+   check(prefs.queue.length===0&&list(day,0).length===2,'scheduled task removed from queue')
+   click('review');check(workday.open&&q('.metric').textContent.includes('计划'),'review')
+   click('hide-workday')
+   click('today')
    check(root.querySelectorAll('.lane').length===2,'daily layout')
    check(getComputedStyle(frame).backgroundColor!=='rgba(0, 0, 0, 0)','theme')
    const mac=initial.platform==='macos'
@@ -74,6 +114,11 @@
    click('day')
    await until('loopback sync',()=>cloud==='计划已同步')
    click('settings')
+   q('#receive_briefs').click()
+   await writes
+   check((await call('load')).briefs.length===0&&q('#banner-setting').hidden,'opt out')
+   q('#receive_briefs').click()
+   await writes
    if(mac){
      const pick=q('#desktop_widget')
      for(const size of ['small','off','medium']){
@@ -97,6 +142,11 @@
    click('close')
    q('.block').click();click('start')
    await until('start',()=>prefs.timer?.title==='阅读')
+   click('note')
+   q('.work-body textarea').value='继续读第三章'
+   q('.work-actions .solid').click()
+   await writes
+   check(q('#next-step').textContent.includes('继续读第三章'),'resume note')
    click('pause')
    await until('pause',()=>prefs.timer?.since===null)
    click('compact');await until('mini',()=>zoom)

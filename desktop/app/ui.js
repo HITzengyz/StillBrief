@@ -1,6 +1,7 @@
 const root=document.getElementById('sbdesk26');
 const q=s=>root.querySelector(s), frame=q('.frame'),chart=q('.chart'),form=q('form');
 const glyphs={
+  bell:'<path d="M5.5 10a6.5 6.5 0 0 1 13 0c0 5 2 5.5 2 7H3.5c0-1.5 2-2 2-7M10 20a2.5 2.5 0 0 0 4 0"/>',
   rail:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
   cloud:'<path d="M8 18H6a4.5 4.5 0 0 1-.2-9A7 7 0 0 1 19 10a4 4 0 0 1-1 8h-1M9 15l2.5 2.5 5-5"/>',
   left:'<path d="m15 6-6 6 6 6"/>',right:'<path d="m9 6 6 6-6 6"/>',plus:'<path d="M12 4v16M4 12h16"/>',
@@ -27,14 +28,14 @@ function elem(tag,cl,text){const node=document.createElement(tag);if(cl)node.cla
 function button(cl,text,label){const node=elem('button',cl,text);node.type='button';if(label)node.setAttribute('aria-label',label);return node}
 function marker(parent,offset,cls,txt){const el=elem('span',cls,txt);el.style.top=offset+'%';parent.append(el);return el}
 const {invoke,Channel}=window.__TAURI__.core
-const config=q('.config'),fields=form.elements
+const config=q('.config'),inbox=q('#briefs'),workday=q('#workday'),fields=form.elements
 const dt=d=>new Date(d*dayMs), idx=d=>Math.round(d/dayMs), wd=d=>(dt(d).getUTCDay()+6)%7
 const md=d=>(dt(d).getUTCMonth()+1)+'月'+dt(d).getUTCDate()+'日'
 const today=()=>Book.index(Date.now()), nowMin=()=>Book.minute(Date.now())
 const start=0,end=1440
 let day=today(),month=day,week=false,zoom=false,drag=null,draft=null,ignoreClick=false
 let prefs,origin,entries=[],projectMap,linkStatus='',cloud='',lastMinute=0
-let messageTimer
+let messageTimer,briefs=[],briefVersion=''
 function toast(text){
  clearTimeout(messageTimer)
  q('#message').textContent=text
@@ -45,6 +46,7 @@ function toast(text){
 let saved, writes=Promise.resolve(), revision=0, refreshPending=false
 function accept(snapshot){
  prefs=snapshot.data
+ briefs=snapshot.briefs??[]
  saved=structuredClone(prefs)
  origin=snapshot.origin
  cloud=snapshot.cloud
@@ -76,7 +78,7 @@ function change(command,args){
 }
 function persist(){
  const patch={}
- for(const key of ['theme','goals','period','link','queue','desktop_widget']){
+ for(const key of ['theme','goals','period','link','queue','desktop_widget','receive_briefs','brief_banner','brief_read','notes']){
    if(JSON.stringify(saved[key])!==JSON.stringify(prefs[key]))patch[key]=prefs[key]
  }
  for(const key of ['days','logs']){
@@ -97,12 +99,14 @@ function list(d,type){
 function row(d,type,slot,live=false){
  const {id,project,name,title,from:a,until:b}=slot
  const c=projectMap.get(project)?.[2]||'amber'
- return {d,type,a,b,id,project,name,title:title||name,c,live}
+ return {d,type,a,b,id,project,name,title:title||name,c,live,locked:!!slot.session&&slot.session===prefs.timer?.session,fixed:slot.fixed===true}
 }
 function reload(){
  projectMap=new Map(Book.projects.map(p=>[p[0],p]))
  for(const {slots} of Object.values(prefs.days))
    for(const s of slots) if(!projectMap.has(s.project)) projectMap.set(s.project,[s.project,s.name,'amber'])
+ for(const list of [...Object.values(prefs.logs),prefs.queue])
+   for(const s of list) if(!projectMap.has(s.project)) projectMap.set(s.project,[s.project,s.name||s.title||'其他','amber'])
  entries=[]
  const first=week?day-wd(day):day
  for(let d=first;d<first+(week?7:1);d++) for(const type of [0,1])
@@ -159,6 +163,10 @@ function fillGrid(){
      const icon=elem('span','tiny');icon.innerHTML=svg(type?'clock':'cal');
      head.append(icon,elem('span','',type?'实际':'计划'),elem('small','',dur(data[i].reduce((n,e)=>n+e.b-e.a,0))));
    }
+   if(!week&&type){
+     const review=button('day-review','回顾','查看当天回顾')
+     review.dataset.do='review';head.append(review)
+   }
    chart.append(head);
  });
  const axis=elem('div','axis');chart.append(axis);
@@ -171,7 +179,7 @@ function fillGrid(){
      const n=e.b-e.a,run=e.live,brief=n<45;
      const b=button('block'+(type?' actual':'')+(brief?' brief':'')+(run?' running':''),undefined,e.title+' '+clock(e.a)+'–'+clock(e.b));
      b.dataset.id=entries.indexOf(e);b.style.cssText=vars(e.c)+';top:calc('+percent(e.a)+'% + 1px);height:calc('+(n/(end-start)*100)+'% - 2px)';
-     const name=elem('b','',e.title);
+     const name=elem('b','',(e.fixed?'⌖ ':'')+e.title);
      if(run)name.prepend(elem('i','live'));
      b.append(name);
      if(!brief||!week)b.append(elem('small','',run?'计时中':brief?dur(n):week?clock(e.a):clock(e.a)+' – '+clock(e.b)));
@@ -185,14 +193,20 @@ function fillGrid(){
 function tick() {
  const t=prefs.timer, now=Date.now(), running=t?.since!=null
  const ms=t?Book.activeTime(t,now):0, interval=(t?.minutes||prefs.period)*60000
- const remaining=Math.ceil((interval-ms%interval)/1000)
+ const remaining=Math.ceil(Book.remaining(t,now,interval)/1000)
  const time=clock(remaining)
  q('.time').textContent=time
- q('.countlabel small').textContent=t?'循环 · 第 '+(Math.floor(ms/interval)+1)+' 轮':'自动循环'
+ q('.countlabel small').textContent=t?(t.clock?.mode==='SINGLE'?'单次专注':'循环 · 第 '+(Math.floor(ms/interval)+1)+' 轮'):'自动循环'
  q('.countlabel b').textContent=t?(running?'下次检查':'已暂停'):'检查间隔'
  const current=list(today(),0).find(s=>s.from<=nowMin()&&nowMin()<s.until)
  const title=t?.title||current?.title||current?.name||'自由专注'
  q('.focusname').textContent=title
+ const subject=noteSubject()
+ const note=prefs.notes?.[subject.key]
+ q('.nowtask').title='记下下一步 · '+subject.title
+ const resume=q('#next-step')
+ resume.textContent=note?'下次继续 · '+note:''
+ resume.hidden=!note||zoom
  const detail=t?'已记录 '+Math.floor(ms/60000)+' 分钟':current?'当前计划':'开始后记录实际用时'
  q('.elapsed').textContent=detail+(origin&&prefs.link&&linkStatus?' · '+linkStatus:'')
  const state=t?(running?'running':'paused'):'idle'
@@ -211,7 +225,7 @@ function syncChrome(){
  if(!prefs)return
  const mac=root.dataset.platform==='macos'
  const settings={label:mac?q('.dayname').textContent:'',week:mac&&week,mini:mac&&zoom,
-   locked:mac&&(config.open||scan.open||!form.hidden),theme:prefs.theme}
+   locked:mac&&(config.open||scan.open||inbox.open||workday.open||!form.hidden),theme:prefs.theme}
  const token=JSON.stringify(settings)
  if(lastChrome===token)return
  lastChrome=token
@@ -230,12 +244,16 @@ function draw(scroll=false){
  q('[data-do=compact]').innerHTML=svg(zoom?'rail':'mini')
  const old=chart.scrollTop
  sidebar();fillGrid();tick();status();syncChrome()
+ const shift=shiftForToday()
+ const advice=q('.shift-advice')
+ advice.hidden=!shift||zoom
+ if(shift)advice.textContent='比计划晚了 '+shift.delay+' 分钟 · 查看顺延建议  ›'
  if(!zoom){
    const target=day===today()?Math.max(0,nowMin()-155):(entries[0]?.a??540)-60
    chart.scrollTop=scroll?Math.max(0,target*prefs.spacing/60):old
  }
 }
-function close(){scan.close();draft=null;form.hidden=true;if(config.open) config.close();catchUp()}
+function close(){workday.close();inbox.close();scan.close();draft=null;form.hidden=true;if(config.open) config.close();catchUp()}
 function select(d){day=d;month=d;frame.classList.remove('showrail');close();draw(true)}
 function overlaps(o){
  return list(o.d,o.type).some(s=>s.id!==o.id&&s.from<o.b&&s.until>o.a) ||
@@ -252,20 +270,32 @@ function nextFree(d) {
 }
 function edit(o) {
  if(o.live) return toast('请使用底部控制暂停或结束专注')
+ if(o.locked)return toast('本次专注结束后可以调整这段记录')
  const pending=o.type===2
  draft={...o}
  form.hidden=false
- q('.edtitle').textContent=pending?'待安排事项':md(o.d)+(o.type?' · 实际记录':' · 计划')
+ q('.edtitle').textContent=pending?'待安排事项':o.idea?'转为日程':md(o.d)+(o.type?' · 实际记录':' · 计划')
  fields.subject.value=o.title||''
  fields.group.replaceChildren()
  for(const [id,name] of projectMap.values()) fields.group.add(new Option(name,id))
  fields.group.value=o.project||'thesis'
  q('#length').hidden=!pending
+ q('#fixed-line').hidden=o.type!==0
+ fields.fixed.checked=!!o.fixed
+ const chooseDay=!!o.idea&&!pending
+ q('#plan-date').hidden=!chooseDay
+ fields.ondate.disabled=!chooseDay
+ fields.ondate.required=chooseDay
+ fields.ondate.value=chooseDay&&o.d!=null?Book.date(o.d):''
+ q('#plan-hint').hidden=!chooseDay||!o.provisional
  q('#times').hidden=pending
+ fields.begin.disabled=fields.finish.disabled=pending
+ fields.duration.disabled=!pending
  fields.begin.required=fields.finish.required=!pending
  fields.duration.required=pending
  fields.duration.value=o.duration||45
- fields.begin.value=clock(o.a||0);fields.finish.value=clock(Math.ceil(o.b||0)%1440)
+ fields.begin.value=chooseDay&&o.a==null?'':clock(o.a||0)
+ fields.finish.value=chooseDay&&o.b==null?'':clock(Math.ceil(o.b||0)%1440)
  q('.remove').hidden=!o.id
  q('.startplan').hidden=!o.id||!!prefs.timer||o.type!==0
  q('.err').textContent=''
@@ -283,7 +313,8 @@ function updateList(d,type,items){
  else prefs.days[key]={...prefs.days[key],slots:items,dirty:true}
 }
 function commit(o,remove=false){
- const id=o.id||Book.id()
+ const id=o.id||o.idea||Book.id()
+ if(o.idea&&!o.id&&scheduledIdea(o.idea))return fail('这件事已经安排过了')
  if(o.type===2){
    prefs.queue=prefs.queue.filter(t=>t.id!==id)
    if(!remove)prefs.queue.push({id,title:o.title,duration:o.duration,project:o.project})
@@ -298,14 +329,16 @@ function commit(o,remove=false){
    const items=list(o.d,o.type).filter(s=>s.id!==id)
    if(!remove){
      if(!o.type&&items.length>=96)return fail('当天最多安排 96 段')
-     items.push({id,project:o.project,name:o.name,title:o.title,from:o.a,until:o.b})
+     items.push({id,project:o.project,name:o.name,title:o.title,from:o.a,until:o.b,...(o.fixed?{fixed:true}:{})})
    }
    if(original!==o.d)updateList(original,o.type,list(original,o.type).filter(s=>s.id!==id))
    updateList(o.d,o.type,items)
    if(o.todo)prefs.queue=prefs.queue.filter(t=>t.id!==o.todo)
  }
+ if(o.brief)prefs.brief_read=[...new Set([...(prefs.brief_read||[]),o.brief])].slice(-80)
+ if(o.idea&&o.type===0){day=month=o.d;week=false}
  close();persist();draw()
-
+ if(o.idea&&o.type===0)chart.scrollTop=Math.max(0,(o.a-75)*prefs.spacing/60)
  return true
 }
 function saveDraft(){
@@ -313,6 +346,8 @@ function saveDraft(){
  const project=fields.group.value,title=fields.subject.value.trim()
  if(!title)return fail('请输入事项')
  const o={...draft,project,name:projectMap.get(project)[1],title,duration:+fields.duration.value}
+ if(o.type===0)o.fixed=fields.fixed.checked
+ if(o.idea&&o.type===0)o.d=fields.ondate.valueAsNumber/dayMs
  o.a=minute(fields.begin.value);o.b=minute(fields.finish.value)||1440
  if(o.type===1&&o.id){
    if(o.a===Math.floor(draft.a))o.a=draft.a
@@ -320,27 +355,35 @@ function saveDraft(){
  }
  return commit(o)
 }
+fields.begin.addEventListener('change',()=>{
+ if(draft?.idea&&draft.provisional&&fields.begin.value){
+   fields.finish.value=clock(Math.min(1440,minute(fields.begin.value)+30)%1440)
+ }
+})
+fields.finish.addEventListener('change',()=>{if(draft)draft.provisional=false;q('#plan-hint').hidden=true})
 function task(i,d,pos){
  const t=prefs.queue[i], a=Math.min(pos,1440-t.duration)
- return {d,a,b:a+t.duration,project:t.project,name:projectMap.get(t.project)[1],title:t.title,type:0,todo:t.id}
+ return {d,a,b:a+t.duration,project:t.project,name:projectMap.get(t.project)[1],title:t.title,type:0,todo:t.id,idea:t.id?.startsWith('msg-')?t.id:null}
 }
 function timerChange(key,o){
  close()
- return change('timer',{action:key,item:o?{title:o.title,project:o.project,name:o.name}:null})
+ return change('timer',{action:key,item:o?{id:o.id||"",title:o.title,project:o.project,name:o.name}:null})
 }
 form.addEventListener('submit',e=>{e.preventDefault();saveDraft()})
 async function release(){
  if(scan.open)scan.close()
  await writes
  // Restore the current viewport and any unfinished form when recreating the webview.
- const formDraft=draft?{draft,before:draft.type===0?list(draft.d,0):null,values:Object.fromEntries(new FormData(form))}:null
+ const formDraft=draft?{draft,before:draft.type===0&&draft.d!=null?list(draft.d,0):null,fixed:fields.fixed.checked,values:Object.fromEntries(new FormData(form))}:null
  await invoke('release_window',{view:{day,week,month,zoom,scroll:chart.scrollTop,
-   noSide:frame.classList.contains('noside'),formDraft,settings:config.open,at:today()}})
+   noSide:frame.classList.contains('noside'),formDraft,settings:config.open,inbox:inbox.open,
+   note:workday.open&&q('.work-body textarea')?{key:q('.work-body textarea').dataset.key,text:q('.work-body textarea').value}:null,at:today()}})
 }
 function action(key){
  if(key==='release')return release()
  if(key==='changed')return refresh()
- if(zoom&&['settings','add','today','open-link'].includes(key))return compact().then(()=>action(key))
+ if((workday.open||inbox.open)&&['today','add','settings'].includes(key))return
+ if(zoom&&['settings','add','today','open-link','briefs','note','review','shift'].includes(key))return compact().then(()=>action(key))
  switch(key){
    case 'close':close();break
    case 'week':case 'day':week=key==='week';close();draw();break
@@ -355,12 +398,24 @@ function action(key){
    case 'save':saveDraft();break
    case 'remove':commit(draft,true);break
    case 'start':{const o={...draft,title:fields.subject.value.trim(),project:fields.group.value,name:projectMap.get(fields.group.value)[1]}
-     const unchanged=o.title===draft.title && o.project===draft.project && fields.begin.value===clock(o.a) && fields.finish.value===clock(o.b%1440)
+     const unchanged=fields.fixed.checked===!!draft.fixed && o.title===draft.title && o.project===draft.project && fields.begin.value===clock(o.a) && fields.finish.value===clock(o.b%1440)
      if(unchanged||saveDraft())timerChange('start',o);break}
    case 'stop':case 'pause':timerChange(key);break
    case 'compact':compact();break
    case 'settings':openSettings();break
+   case 'review':showDayReview();break
+   case 'note':editNote();break
+   case 'shift':previewShift();break
+   case 'hide-workday':workday.close();break
+   case 'briefs':
+     if(scan.open||config.open||workday.open||draft||drag)return toast('有新摘要，处理完当前内容后可点铃铛查看')
+     if(!inbox.open)inbox.showModal()
+     renderBriefs()
+     break
+   case 'hide-briefs':inbox.close();break
+   case 'read-all':readBriefs(briefs.map(b=>b.id));break
    case 'open-link':
+     if(workday.open||inbox.open)return toast('请先完成当前操作，再打开配对链接')
      if(origin)return toast('已连接服务器，请先断开配对')
      if(!form.hidden)return toast('请先完成编辑，再打开配对链接')
      if(!config.open)openSettings()
@@ -389,11 +444,11 @@ root.addEventListener('click',ev=>{
 window.addEventListener('keydown',ev=>{
  if(ev.ctrlKey&&!ev.metaKey){
    if(ev.key==='q'){ev.preventDefault();writes.then(()=>invoke('quit_main'));return}
-   if(config.open||!form.hidden||scan.open)return
+   if(config.open||!form.hidden||scan.open||inbox.open||workday.open)return
    const cmd={n:'add',t:'today',',':'settings',w:'release','1':'day','2':'week'}[ev.key]
    if(cmd){ev.preventDefault();if(cmd==='release')invoke('close_main');else action(cmd);return}
  }
- if(scan.open)return
+ if(scan.open||inbox.open||workday.open)return
  if(root.dataset.platform==='windows'&&ev.key==='F6'&&!config.open&&form.hidden&&!zoom){
    ev.preventDefault()
    const stops=['aside .dates [aria-pressed=true]','.top [data-do=today]','.chart','.foot [data-do=pause]']
@@ -419,7 +474,7 @@ chart.addEventListener('pointerdown',ev=>{
  close();ignoreClick=false;
  const b=ev.target.closest('.block'),a=point(ev.clientY,lane);
  const orig=b?entries[+b.dataset.id]:null;
- if(orig?.live)return;
+ if(orig?.live||orig?.locked)return;
  const mode=ev.target.classList.contains('up')?'up':ev.target.classList.contains('down')?'down':orig?'move':'create';
  drag={x:ev.clientX,y:ev.clientY,lane,a,orig,mode,pointer:ev.pointerId};
  if(ev.pointerType!=='touch'){ev.preventDefault();(b||lane).setPointerCapture(ev.pointerId)}
@@ -462,7 +517,176 @@ let pairing=false
 function conflicts(){
  return Object.entries(prefs.days).filter(([,v])=>v.conflict)
 }
+function daySheet(title,confirm,apply){
+ if(draft||drag){toast('请先保存或取消正在编辑的内容');return}
+ const body=q('.work-body'),actions=q('.work-actions')
+ body.replaceChildren();actions.replaceChildren()
+ q('#work-title').textContent=title
+ if(apply){
+   const cancel=button('softbtn','取消'),save=button('solid',confirm)
+   cancel.onclick=()=>workday.close()
+   save.onclick=apply
+   actions.append(cancel,save)
+ }
+ workday.showModal()
+ return body
+}
+function noteSubject(){
+ const latest=list(today(),1).reduce((a,b)=>!a||b.until>a.until?b:a,null)
+ const current=list(today(),0).find(s=>s.from<=nowMin()&&nowMin()<s.until)
+ const item=prefs.timer||current||latest
+ const title=item?.title||item?.name||'自由专注'
+ return {title,key:JSON.stringify([item?.project||'thesis',title])}
+}
+function editNote(restore=null){
+ const {title,key}=restore?{title:JSON.parse(restore.key)[1],key:restore.key}:noteSubject()
+ const input=elem('textarea')
+ input.maxLength=280;input.rows=4;input.placeholder='下次从哪里继续？'
+ input.setAttribute('aria-label','下一步')
+ input.dataset.key=key
+ input.value=restore?.text??prefs.notes?.[key]??''
+ const body=daySheet('下次继续','保存',()=>{
+   const value=input.value.trim()
+   prefs.notes??={}
+   if(value)prefs.notes[key]=value
+   else delete prefs.notes[key]
+   workday.close();persist();tick()
+ })
+ if(!body)return
+ body.append(elem('p',null,title),input)
+ input.focus()
+}
+function shiftForToday(){
+ if(day!==today()||week||prefs.timer)return null
+ return Book.shift(list(day,0),list(day,1),nowMin()+1)
+}
+function previewShift(){
+ const plan=shiftForToday()
+ if(!plan)return
+ const original=JSON.stringify([day,list(day,0),list(day,1)])
+ const body=daySheet('顺延 '+plan.delay+' 分钟','确认调整',()=>{
+   if(original!==JSON.stringify([day,list(day,0),list(day,1)])||prefs.timer){
+     workday.close();toast('日程已更新，请重新查看');return
+   }
+   updateList(day,0,plan.slots)
+   workday.close();persist();draw()
+ })
+ if(!body)return
+ body.append(elem('p',null,'固定时间的安排保留在原位。'))
+ for(const [a,b] of plan.moved){
+   const row=elem('div','metric')
+   row.append(elem('span',null,a.title||a.name),elem('b',null,clock(a.from)+'–'+clock(a.until)+' → '+clock(b.from)+'–'+clock(b.until)))
+   body.append(row)
+ }
+}
+function showDayReview(){
+ const {planned,actual,longest,recurring}=Book.review(prefs.days,prefs.logs,day)
+ const body=daySheet(md(day)+' · 回顾')
+ if(!body)return
+ function metric(name,value){
+   const line=elem('div','metric')
+   line.append(elem('span',null,name),elem('b',null,value))
+   body.append(line)
+ }
+ body.append(elem('p',null,'按已记录的时段统计，正在计时的部分暂未计入。'))
+ metric('计划',dur(planned));metric('实际记录',dur(actual))
+ if(longest)metric('最长连续记录',clock(longest.from)+'–'+clock(Math.ceil(longest.until))+' · '+dur(longest.until-longest.from))
+ if(recurring)metric('近 7 天 · '+recurring.title,recurring.count+' 天超时，共 '+dur(recurring.extra))
+}
+function scheduledIdea(id){
+ for(const [date,data] of Object.entries(prefs.days)){
+   const slot=data.slots.find(s=>s.id===id)
+   if(slot)return {date,slot}
+ }
+}
+function reviewIdea(b,s,pending){
+ const existing=scheduledIdea(s.id)
+ const queued=prefs.queue.find(t=>t.id===s.id)
+ inbox.close()
+ if(existing){
+   week=false;select(Date.parse(existing.date)/dayMs)
+   chart.scrollTop=Math.max(0,(existing.slot.from-75)*prefs.spacing/60)
+   return
+ }
+ if(pending&&queued)return edit({...queued,type:2})
+ const title=queued?.title||s.title
+ const project=queued?.project||'thesis'
+ if(pending)return edit({type:2,idea:s.id,title,project,duration:30,brief:b.id})
+ const d=s.date?Date.parse(s.date)/dayMs:undefined
+ const a=s.start?minute(s.start):undefined
+ const until=s.end?minute(s.end):a==null?undefined:Math.min(1440,a+30)
+ edit({idea:s.id,d:Number.isInteger(d)?d:undefined,a,b:until,title,project,
+   provisional:!s.end,fixed:!!s.start,type:0,todo:queued?.id,brief:b.id})
+}
+function briefActions(card,b){
+ const ideas=b.suggestions?.length?b.suggestions:[{id:'msg-'+b.id.slice(0,60),title:Array.from(b.text.split('\n')[0]).slice(0,64).join('')}]
+ for(const s of ideas){
+   const slot=scheduledIdea(s.id)
+   const queued=prefs.queue.some(t=>t.id===s.id)
+   const row=elem('div','idea-row')
+   if(s.date||s.start||ideas.length>1){
+     row.append(elem('span',null,[s.date?.slice(5),s.start,s.title].filter(Boolean).join(' · ')))
+   }
+   const actions=elem('div','line')
+   const convert=button('softbtn convert',slot?'查看日程':'转为日程')
+   convert.onclick=()=>reviewIdea(b,s,false)
+   actions.append(convert)
+   if(!slot){
+     const later=button('later',queued?'查看待办':'存入待安排')
+     later.onclick=()=>reviewIdea(b,s,true)
+     actions.append(later)
+   }
+   row.append(actions)
+   card.append(row)
+ }
+}
+function readBriefs(ids){
+ prefs.brief_read=[...new Set([...(prefs.brief_read||[]),...ids])].slice(-80)
+ persist()
+ renderBriefs()
+}
+function renderBriefs(){
+ const read=new Set(prefs.brief_read||[])
+ const visible=origin&&prefs.receive_briefs!==false?briefs.filter(b=>b.at>Date.now()-dayMs):[]
+ const n=visible.filter(b=>!read.has(b.id)).length
+ const bell=q('.inbox')
+ bell.classList.toggle('unread',n>0)
+ bell.title=n?'手机摘要 · '+n+' 条未读':'手机摘要'
+ bell.setAttribute('aria-label',bell.title)
+ if(!inbox.open){
+   if(briefVersion){q('.brief-list').replaceChildren();briefVersion=''}
+   return
+ }
+ const help=!origin?'先在设置里配对手机和电脑。':prefs.receive_briefs===false?'已暂停接收。在设置里重新打开「接收手机摘要」。':
+   linkStatus==='请更新同步服务'?'请先升级同步服务，才能接收手机摘要。':
+   linkStatus==='手机联动暂时离线'?'连接暂时中断，恢复后自动接收新摘要。':
+   visible.length?'最近 24 小时'+(n?' · '+n+' 条未读':''):
+   '还没有摘要。在手机的「日历与多端同步」打开「发送摘要到电脑」，有值得看的消息时就会出现在这里。'
+ q('#brief-status').textContent=help
+ q('.read-all').hidden=n===0
+ const version=JSON.stringify([visible,prefs.brief_read,prefs.queue,prefs.days])
+ if(version===briefVersion)return
+ briefVersion=version
+ const list=q('.brief-list')
+ list.replaceChildren()
+ for(const b of visible){
+   const card=elem('article',read.has(b.id)?'':'unread')
+   const head=elem('div','line between')
+   const d=Book.index(b.at)
+   head.append(elem('time',null,(d===today()?'今天':'昨天')+' '+clock(Book.minute(b.at))))
+   if(!read.has(b.id)){
+     const seen=button('seen','标为已读')
+     seen.onclick=()=>readBriefs([b.id])
+     head.append(seen)
+   }
+   card.append(head,elem('div','body',b.text))
+   briefActions(card,b)
+   list.append(card)
+ }
+}
+inbox.addEventListener('close',renderBriefs)
 function status(){
+ renderBriefs()
  const n=conflicts().length
  q('#sync').textContent=n?n+' 天计划冲突':cloud||(origin?'正在同步':'仅存本机')
  q('#sync').classList.toggle('problem',!!n||cloud.includes('失败'))
@@ -470,7 +694,7 @@ function status(){
    q('#feedback').textContent=[cloud,linkStatus].filter(Boolean).join(' · ')
    q('[data-do=paste-link]').hidden=q('[data-do=pair]').hidden=!!origin
    q('[data-do=show-code]').hidden=q('[data-do=unpair]').hidden=q('[data-do=sync]').hidden=!origin
-   q('#help').textContent=origin?origin+' · 日程自动同步。开启联动后，手机会跟随电脑开始、暂停和结束专注。':
+   q('#help').textContent=origin?origin+' · 手机和电脑都能控制同一轮专注。摘要需在手机端单独开启。':
      '从已连接的设备复制配对链接。首台设备请导入 StillBrief-pair.json。'
  }
 }
@@ -558,7 +782,8 @@ async function showCode(){
 }
 function openSettings(){
  close()
- for(const k of ['goals','link'])q('#'+k).checked=prefs[k]
+ for(const k of ['goals','link','receive_briefs','brief_banner'])q('#'+k).checked=prefs[k]!==false
+ q('#banner-setting').hidden=prefs.receive_briefs===false
  q('#period').value=prefs.period
  q('#theme').value=prefs.theme
  q('#desktop_widget').value=prefs.desktop_widget||'off'
@@ -576,6 +801,13 @@ q('#period').onchange=e=>{
  else e.target.value=prefs.period
  persist();tick()
 }
+q('#receive_briefs').onchange=e=>{
+ prefs.receive_briefs=e.target.checked
+ q('#banner-setting').hidden=!prefs.receive_briefs
+ if(!prefs.receive_briefs)briefs=[]
+ persist();renderBriefs()
+}
+q('#brief_banner').onchange=e=>{prefs.brief_banner=e.target.checked;persist()}
 q('#link').onchange=e=>{
  prefs.link=e.target.checked
  if(!prefs.link)linkStatus=''
@@ -603,7 +835,7 @@ async function boot(){
    root.classList.add('toolbar')
    q('#desktop-card').hidden=false
    const observe=new MutationObserver(syncChrome)
-   for(const el of [config,scan,form])observe.observe(el,{attributes:true,attributeFilter:['open','hidden']})
+   for(const el of [config,scan,inbox,workday,form])observe.observe(el,{attributes:true,attributeFilter:['open','hidden']})
  }
  const v=loaded.view
  if(v){
@@ -617,14 +849,17 @@ async function boot(){
  if(v?.settings)openSettings()
  if(v?.formDraft){
    const {draft:restored,before}=v.formDraft
-   if(before&&JSON.stringify(before)!==JSON.stringify(list(restored.d,0))){
+   if(before&&restored.d!=null&&JSON.stringify(before)!==JSON.stringify(list(restored.d,0))){
      toast('计划已在其他设备更新，请核对后保存')
    }
    edit(restored)
+   fields.fixed.checked=!!v.formDraft.fixed
    for(const [key,val] of Object.entries(v.formDraft.values))fields[key].value=val
  }
  channel.onmessage=action
  for(const key of pending)action(key)
+ if(v?.note)editNote(v.note)
+ if(v?.inbox)action("briefs")
  if(v?.action)action(v.action)
  if(loaded.pendingLink&&!pending.includes('open-link'))action('open-link')
  lastMinute=Math.floor(Date.now()/60000)
@@ -634,7 +869,7 @@ async function boot(){
    if(lastMinute!==minuteNow&&!drag&&moving===null){
      if(day===Book.index(lastMinute*60000)&&day!==today())day=month=today()
      lastMinute=minuteNow
-     if(zoom)tick()
+     if(zoom){tick();renderBriefs()}
      else draw()
    }else if(prefs.timer?.since!=null)tick()
  }

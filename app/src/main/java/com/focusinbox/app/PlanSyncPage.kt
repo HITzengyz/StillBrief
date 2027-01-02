@@ -30,6 +30,7 @@ internal fun MainActivity.syncPage() {
     }
     fun status(group:LinearLayout,key:String) {
         val error=when(prefs.getString(key+"Error",null)) {
+            "old" -> R.string.relay_old_server
             "auth" -> R.string.sync_auth_error
             "network" -> R.string.sync_network_error
             "data" -> R.string.sync_data_error
@@ -57,7 +58,13 @@ internal fun MainActivity.syncPage() {
             planPrefs().edit().putBoolean("desktopLink",on).apply()
             DesktopLink.refresh(this,reset=true)
         }
-        note(cloud,tr(R.string.desktop_link_hint))
+        if(prefs.getBoolean("oldServer",false)) note(cloud,tr(R.string.relay_old_server),palette.error)
+        else note(cloud,tr(R.string.desktop_link_hint))
+        switchRow(cloud,R.string.desktop_brief,DesktopBrief.generation(this)!=null,R.id.desktop_brief) { _,on ->
+            DesktopBrief.enable(this,on)
+        }
+        note(cloud,tr(R.string.desktop_brief_hint))
+        if(DesktopBrief.generation(this)!=null && (prefs.contains("briefError") || prefs.contains("briefTime"))) status(cloud,"brief")
         var copying=false
         entry(cloud,R.string.sync_copy_link,icon="pairLink") {
             if(!copying) {
